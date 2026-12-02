@@ -9,7 +9,7 @@ const db = new pg.Client({ connectionString: process.env.DATABASE_URL, connectio
 try {
   await db.connect();
   await db.query('SELECT pg_advisory_lock(184923117)');
-  for (const migration of ['001_remote.sql', '002_systems.sql']) {
+  for (const migration of ['001_remote.sql', '002_systems.sql', '003_campaigns.sql', '004_themes.sql']) {
     await db.query(await readFile(new URL(`../server/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   const systems = createPostgresSystems(db), users = await db.query('SELECT id FROM hunter_users');

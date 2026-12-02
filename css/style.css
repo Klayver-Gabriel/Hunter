@@ -22,9 +22,10 @@ h1, h2, h3, h4 {
   letter-spacing: 0;
   margin: 0;
   font-weight: var(--weight-semibold);
+  text-wrap: balance;
 }
 
-a { color: var(--accent-cyan); }
+a { color: var(--accent-cyan); text-underline-offset: .18em; }
 
 button {
   font-family: var(--font-body);
@@ -43,7 +44,7 @@ input, textarea, select {
   accent-color: var(--accent-cyan);
 }
 
-:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 3px; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; border-color: var(--accent-cyan); box-shadow: var(--shadow-focus); }
 
 input[readonly] {
@@ -52,18 +53,20 @@ input[readonly] {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--guild-gold) 42%, transparent);
-  color: var(--parchment);
+  background: var(--guild-gold);
+  color: var(--on-gold);
 }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: var(--void-deep); }
 ::-webkit-scrollbar-thumb {
   background: var(--iron-line-lt);
-  border-radius: var(--radius-sm);
   border: 2px solid var(--void-deep);
+  border-radius: 8px;
 }
-::-webkit-scrollbar-thumb:hover { background: var(--guild-gold-dim); }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-cyan-dim); }
+
+input, textarea, select, button { caret-color: var(--accent-cyan); }
 
 .visually-hidden {
   position: absolute;

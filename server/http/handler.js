@@ -27,7 +27,7 @@ export function clientIp(req, trusted) {
   const forwarded = req.headers['x-forwarded-for']?.split(',').at(-1)?.trim();
   return forwarded && isIP(forwarded) ? forwarded : peer;
 }
-export function createHandler({ config, sheets, systems, auth, identity, limiter, hash, health, root = process.cwd(), logger = console }) {
+export function createHandler({ config, sheets, systems, campaigns, themes, events, auth, identity, limiter, hash, health, root = process.cwd(), logger = console }) {
   const sessionName = config.secure ? '__Host-hunter_session' : 'hunter_session';
   const flowName = config.secure ? '__Host-hunter_flow' : 'hunter_flow';
   const cookie = (name, value, seconds) => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${config.secure ? '; Secure' : ''}`;
@@ -72,6 +72,10 @@ export function createHandler({ config, sheets, systems, auth, identity, limiter
         if (req.headers.origin && req.headers.origin !== config.publicUrl) throw new AppError(403, 'origin', 'Origem não permitida.');
         const group = req.method === 'GET' ? 'read' : req.method === 'PUT' ? 'save' : 'mutation';
         await consume(res, `${group}-ip`, ip, config.limits[group] * 5);
+        const sharedThemeMatch = route.match(/^\/api\/shared-themes\/([A-Za-z0-9_-]{16,64})$/);
+        if (themes && sharedThemeMatch && req.method === 'GET') {
+          return json(res, 200, await themes.getShared(sharedThemeMatch[1]));
+        }
         const session = validToken(token) ? await auth.getSession(hash(token)) : null;
         if (route === '/api/session' && req.method === 'GET') return json(res, 200, { enabled: true, user: session ? { id: session.id, name: session.name } : null, csrf: session?.csrf });
         if (!session) throw new AppError(401, 'session_expired', 'Entre com Google para continuar. Sua edição permanece na memória.');
@@ -79,6 +83,26 @@ export function createHandler({ config, sheets, systems, auth, identity, limiter
         if ((req.headers['x-account-id'] && req.headers['x-account-id'] !== session.id)
           || (req.method !== 'GET' && req.headers['x-account-id'] !== session.id)) throw new AppError(409, 'account_changed', 'A conta mudou. A edição anterior não será enviada para outra conta.');
         if (req.method !== 'GET' && (req.headers.origin !== config.publicUrl || !equal(req.headers['x-csrf-token'], session.csrf))) throw new AppError(403, 'csrf', 'Sessão de edição inválida. Entre novamente.');
+        if (route === '/api/events' && req.method === 'GET' && events) {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+          res.flushHeaders?.();
+          const unsubscribe = events.subscribe(session.id, res);
+          let closed = false, checking = false;
+          const cleanup = () => { if (closed) return; closed = true; clearInterval(heartbeat); unsubscribe(); };
+          const heartbeat = setInterval(async () => {
+            if (checking || closed) return;
+            checking = true;
+            try {
+              const active = await auth.getSession(hash(token));
+              if (!active || active.id !== session.id) { res.write('event: auth-expired\ndata: {}\n\n'); res.end(); }
+              else res.write(': keep-alive\n\n');
+            } catch { res.end(); }
+            finally { checking = false; }
+          }, 15000);
+          heartbeat.unref?.();
+          res.on('close', cleanup);
+          return;
+        }
         if (route === '/api/logout' && req.method === 'POST') {
           await auth.revokeSession(hash(token)); res.setHeader('Set-Cookie', cookie(sessionName, '', 0)); return json(res, 200, { ok: true });
         }
@@ -91,6 +115,54 @@ export function createHandler({ config, sheets, systems, auth, identity, limiter
         }
         if (route === '/api/sheets' && req.method === 'GET') return json(res, 200, { sheets: await sheets.list(session.id) });
         if (route === '/api/sheets' && req.method === 'POST') return json(res, 201, await sheets.create(session.id, await readBody(req, config.bodyLimit)));
+        if (themes && route === '/api/themes' && req.method === 'GET') return json(res, 200, await themes.list(session.id));
+        if (themes && route === '/api/themes/preferences' && req.method === 'PUT') return json(res, 200, await themes.savePreferences(session.id, await readBody(req, config.bodyLimit)));
+        if (themes && route === '/api/themes/share' && req.method === 'GET') return json(res, 200, { shares: await themes.listShared(session.id) });
+        if (themes && route === '/api/themes/share' && req.method === 'POST') return json(res, 201, await themes.share(session.id, await readBody(req, config.bodyLimit)));
+        const themeShareMatch = route.match(/^\/api\/themes\/share\/([A-Za-z0-9_-]{16,64})$/);
+        if (themes && themeShareMatch && req.method === 'DELETE') {
+          await readBody(req, config.bodyLimit);
+          await themes.revokeShare(session.id, themeShareMatch[1]);
+          return json(res, 200, { ok: true });
+        }
+        const themeMatch = route.match(/^\/api\/themes\/([a-zA-Z0-9_-]{1,100})$/);
+        if (themes && themeMatch) {
+          if (req.method === 'PUT') return json(res, 200, await themes.save(session.id, { ...(await readBody(req, config.bodyLimit)), id: themeMatch[1] }));
+          if (req.method === 'DELETE') { await readBody(req, config.bodyLimit); await themes.remove(session.id, themeMatch[1]); return json(res, 200, { ok: true }); }
+        }
+        if (campaigns && route === '/api/campaigns' && req.method === 'GET') return json(res, 200, await campaigns.list(session.id));
+        if (campaigns && route === '/api/campaigns' && req.method === 'POST') return json(res, 201, await campaigns.create(session.id, await readBody(req, config.bodyLimit)));
+        const inviteRequest = route.match(/^\/api\/campaign-invites\/([A-Za-z0-9_-]{43})\/request$/);
+        if (campaigns && inviteRequest && req.method === 'POST') {
+          await readBody(req, config.bodyLimit);
+          return json(res, 200, await campaigns.requestJoin(session.id, inviteRequest[1]));
+        }
+        const campaignMatch = route.match(/^\/api\/campaigns\/([a-f0-9-]{36})(?:\/(invite|requests\/[a-f0-9-]{36}|characters\/[a-f0-9-]{36}|members\/(?:me|[a-f0-9-]{36})))?$/i);
+        if (campaigns && campaignMatch) {
+          const [, campaignId, action] = campaignMatch;
+          if (!action && req.method === 'GET') return json(res, 200, await campaigns.get(session.id, campaignId));
+          if (!action && req.method === 'DELETE') { await campaigns.remove(session.id, campaignId); return json(res, 200, { ok: true }); }
+          if (action === 'invite' && req.method === 'POST') {
+            await readBody(req, config.bodyLimit);
+            return json(res, 200, await campaigns.rotateInvite(session.id, campaignId));
+          }
+          if (action?.startsWith('requests/') && req.method === 'POST') {
+            return json(res, 200, await campaigns.decideRequest(session.id, campaignId, action.slice('requests/'.length), (await readBody(req, config.bodyLimit)).decision));
+          }
+          if (action?.startsWith('characters/')) {
+            const sheetId = action.slice('characters/'.length);
+            if (req.method === 'POST') {
+              await readBody(req, config.bodyLimit);
+              return json(res, 200, await campaigns.linkCharacter(session.id, campaignId, sheetId));
+            }
+            if (req.method === 'DELETE') { await campaigns.unlinkCharacter(session.id, campaignId, sheetId); return json(res, 200, { ok: true }); }
+          }
+          if (action?.startsWith('members/') && req.method === 'DELETE') {
+            const memberId = action.slice('members/'.length);
+            if (memberId === 'me') { await campaigns.leave(session.id, campaignId); return json(res, 200, { ok: true }); }
+            await campaigns.removeMember(session.id, campaignId, memberId); return json(res, 200, { ok: true });
+          }
+        }
         const portraitMatch = route.match(/^\/api\/sheets\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/portrait$/i);
         if (portraitMatch && req.method === 'GET') {
           const photo = await sheets.portrait(session.id, portraitMatch[1]);
@@ -112,8 +184,14 @@ export function createHandler({ config, sheets, systems, auth, identity, limiter
       if (res.destroyed || res.writableEnded) return;
       const known = error instanceof AppError;
       if (known && error.code === 'invalid_login' && req.url.startsWith('/auth/google/callback')) return redirect(res, '/?auth=error');
-      if (!known) logger.error('request_failed', { code: 'unavailable' });
-      json(res, known ? error.status : 503, { error: { code: known ? error.code : 'unavailable', message: known ? error.message : 'Serviço indisponível. Suas alterações não foram confirmadas.' } });
+if (!known) logger.error('request_failed', {
+  code: 'unavailable',
+  method: req.method,
+  route: req.url.split('?')[0],
+  name: error?.name,
+  message: error?.message,
+  stack: error?.stack,
+});      json(res, known ? error.status : 503, { error: { code: known ? error.code : 'unavailable', message: known ? error.message : 'Serviço indisponível. Suas alterações não foram confirmadas.' } });
     }
   };
 }

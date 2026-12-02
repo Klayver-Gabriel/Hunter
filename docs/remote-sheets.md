@@ -73,6 +73,7 @@ A migração cria as tabelas com prefixo `hunter_`. Configure o papel de execuç
 | Schema da aplicação | `USAGE` |
 | `hunter_users`, `hunter_sheets` | `SELECT`, `INSERT`, `UPDATE` |
 | `hunter_systems` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
+| `hunter_campaigns`, `hunter_campaign_members`, `hunter_campaign_join_requests`, `hunter_campaign_characters` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
 | `hunter_sessions`, `hunter_auth_flows`, `hunter_rate_limits` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
 
 Restrinja o acesso de rede do PostgreSQL aos serviços autorizados. Para múltiplas instâncias da aplicação, dimensione o limite de conexões do banco ou configure um pooler.

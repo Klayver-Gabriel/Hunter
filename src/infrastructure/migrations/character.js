@@ -68,6 +68,7 @@ export function migrateCharacter(raw, options = {}) {
     attributes: { ...defaults.attributes, ...(raw.attributes || {}) },
     resources: Array.isArray(raw.resources) ? raw.resources : defaults.resources,
     powers: Array.isArray(raw.powers) ? raw.powers : [],
+    powerGroups: Array.isArray(raw.powerGroups) ? raw.powerGroups : [],
     spells: Array.isArray(raw.spells) ? raw.spells : [],
     journal: Array.isArray(raw.journal) ? raw.journal : [],
     dnd: {
@@ -113,7 +114,7 @@ export function migrateCharacter(raw, options = {}) {
     migrated.info[key] = Math.round(Math.max(min, Math.min(max, value)));
   }
 
-  const collections = [migrated.resources, migrated.powers, migrated.spells, migrated.journal,
+  const collections = [migrated.resources, migrated.powers, migrated.powerGroups, migrated.spells, migrated.journal,
     migrated.library.weapons, migrated.library.armors, migrated.buffs];
   for (const list of collections) {
     const seen = new Set();
@@ -151,6 +152,17 @@ export function migrateCharacter(raw, options = {}) {
   for (const spell of migrated.spells) {
     spell.dt ??= { mode: 'none', bonus: 0, resistance: '' };
     if (!Object.hasOwn(spell, 'circle') && /^\d+$/.test(String(spell.level ?? '').trim())) spell.circle = Number(spell.level);
+  }
+  for (const group of migrated.powerGroups) {
+    const title = String(group.title ?? '').trim().slice(0, 120);
+    group.title = title || 'Grupo sem nome';
+    group.collapsed = Boolean(group.collapsed);
+  }
+  const powerGroupIds = new Set(migrated.powerGroups.map(g => g.id));
+  for (const power of migrated.powers) {
+    if (power.groupId != null && (typeof power.groupId !== 'string' || !powerGroupIds.has(power.groupId))) {
+      delete power.groupId;
+    }
   }
   initializeSkillTables(migrated);
   validateCalculations(migrated);

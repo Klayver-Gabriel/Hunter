@@ -11,12 +11,31 @@ import { preserveFocus } from './focus.js';
 import { createPageNavigation } from './pageNavigation.js';
 import { createNameEditor } from './componentNames.js';
 import { createPhotoDataUrl } from './photo.js';
+import { createPreferences } from '../infrastructure/preferences.js';
+import { initNavigationCollapse } from './navigationCollapse.js';
+import { createRecordsUI } from './recordsUI.js';
+import { escapeHTML } from './html.js';
+import { createThemeStorage } from '../infrastructure/themeStorage.js';
+import { createThemeManager } from '../application/themeManager.js';
+import { createThemeRenderer } from './themeRenderer.js';
+import { createLayoutManager } from './layoutManager.js';
+import { createThemeEditor } from './themeEditor.js';
+import { createThemeGallery } from './themeGallery.js';
 
 let character = null;
 let componentEditor;
 let store = null;
 let nameEditor = null;
 let navigation = null;
+let preferences = null;
+let recordsUI = null;
+let themeManager = null;
+let themeRenderer = null;
+let layoutManager = null;
+let themeEditor = null;
+let themeGallery = null;
+let readOnly = false;
+const readOnlyOriginal = new WeakMap();
 
 const RANK_COLOR_VAR = {
   'Low Rank': '--rank-low',
@@ -25,45 +44,65 @@ const RANK_COLOR_VAR = {
   'Monster Hunter': '--rank-mhunter'
 };
 
-const ENTRY_CONFIG = {
-  powers: {
-    eyebrow: 'Poder',
-    fields: [
-      { key: 'source', label: 'Origem / Tipo', type: 'text' },
-      { key: 'description', label: 'Descrição', type: 'textarea', rows: 6 }
-    ],
-    subtitle: (e) => e.source || '',
-  },
-  spells: {
-    eyebrow: 'Magia',
-    fields: [
-      { key: 'level', label: 'Círculo / Nível', type: 'text' },
-      { key: 'school', label: 'Escola', type: 'text' },
-      { key: 'description', label: 'Descrição', type: 'textarea', rows: 6 }
-    ],
-    subtitle: (e) => [e.level, e.school].filter(Boolean).join(' · '),
-  },
-  journal: {
-    eyebrow: 'Anotação do Diário',
-    fields: [
-      { key: 'date', label: 'Data / Sessão', type: 'text' },
-      { key: 'description', label: 'Anotação', type: 'textarea', rows: 8 }
-    ],
-    subtitle: (e) => e.date || '',
-  }
-};
-
-const TAB_LIST = ['powers', 'spells', 'journal'];
-
-function init(applicationStore, { systems = [], remote = false } = {}) {
+function init(applicationStore, { systems = [], remote = false, remoteApi = null, user = null, sheetId = null } = {}) {
   store = applicationStore; character = store.getState();
+  preferences = createPreferences(() => localStorage);
+  const savedPreferences = preferences.load();
+  initNavigationCollapse(preferences);
+  document.getElementById('record-view-status').textContent = savedPreferences.ok
+    ? '' : 'Preferências indisponíveis; as listas serão exibidas em grade.';
   systemsUI.init(store, systems, { remote }); calculationsUI.init(store);
   nameEditor = createNameEditor(store, document.getElementById('app'));
   componentEditor = createComponentEditor(store, document.getElementById('app'));
   calculationsUI.setComponentEditor(componentEditor);
   navigation = createPageNavigation({ remote });
-  bindFieldInputs(); bindCharacterPhoto(); bindResourceAdd(); bindTabs();
+  recordsUI = createRecordsUI({ store, preferences, onAfterRender: () => { nameEditor.render(); themeRenderer?.refreshIcons(themeManager?.getActiveTheme()); } });
+
+  themeManager = createThemeManager({
+    storage: createThemeStorage(() => localStorage),
+    remoteApi,
+    authorName: user?.name || 'Você'
+  });
+  if (sheetId || character?.id) themeManager.setCurrentSheet(sheetId || character.id);
+  themeRenderer = createThemeRenderer();
+  layoutManager = createLayoutManager();
+  layoutManager.setOnToggleGroupCollapse((groupId, collapsed) => {
+    const active = themeManager.getActiveTheme();
+    if (active.origin === 'builtin') return;
+    const group = active.layout.visualGroups.find(g => g.id === groupId);
+    if (group) {
+      group.collapsed = collapsed;
+      themeManager.saveTheme(active, { applyToCurrentSheet: false })
+        .then(result => {
+          if (result?.sync && result.sync.ok === false) console.warn(result.sync.warning);
+        })
+        .catch(error => console.warn('[themes] Falha ao salvar colapso de grupo visual.', error));
+    }
+  });
+  themeGallery = createThemeGallery({
+    themeManager,
+    onEditTheme: () => themeEditor.open('colors')
+  });
+  themeEditor = createThemeEditor({
+    themeManager,
+    onOpenGallery: () => themeGallery.open()
+  });
+
+  themeManager.subscribe((theme, reason) => {
+    const syncBaseTheme = ['apply', 'save', 'preview', 'default', 'hydrate'].includes(reason);
+    themeRenderer.render(theme, { syncBaseTheme });
+    layoutManager.apply(theme);
+    nameEditor.render();
+  });
+
+  document.getElementById('btn-theme-editor')?.addEventListener('click', () => themeEditor.open());
+  document.getElementById('btn-theme-gallery')?.addEventListener('click', () => themeGallery.open());
+
+  bindFieldInputs(); bindCharacterPhoto(); bindResourceAdd(); recordsUI.init();
   store.subscribe(next => { character = next; preserveFocus(renderAll); });
+  if (themeManager.getActiveTheme().id !== 'preset_codex') {
+    document.documentElement.dataset.theme = themeManager.getActiveTheme().baseTheme;
+  }
   renderAll();
 }
 
@@ -75,20 +114,68 @@ function renderAll() {
   renderAttributes();
   renderResources();
   renderCharacteristics();
-  TAB_LIST.forEach(renderEntryList);
+  recordsUI.render(character, { readOnly });
   systemsUI.renderAll();
   calculationsUI.render();
+  if (themeManager) {
+    const activeTheme = themeManager.getActiveTheme();
+    themeRenderer.render(activeTheme, { syncBaseTheme: false });
+    layoutManager.apply(activeTheme);
+  }
   nameEditor.render();
   componentEditor.render();
   navigation.render();
+  recordsUI.renderHeading();
+  applyReadOnly();
+}
+
+function applyReadOnly() {
+  const app = document.getElementById('app');
+  app.classList.toggle('sheet-readonly', readOnly);
+  const note = document.getElementById('sheet-access-note');
+  note.hidden = !readOnly;
+  modal.setReadOnly(readOnly);
+  for (const control of app.querySelectorAll('[contenteditable],input,textarea,select,button')) {
+    const isContentEditable = control.hasAttribute('contenteditable');
+    const allowedButton = control.matches('.tab-btn,[data-record-view],[data-group-toggle],.theme-visual-group__toggle,#btn-my-sheets,#btn-theme,#btn-theme-editor,#btn-theme-gallery');
+    if (!readOnly) {
+      const original = readOnlyOriginal.get(control);
+      if (original) {
+        if (isContentEditable) control.setAttribute('contenteditable', original.contentEditable);
+        if ('readOnly' in control) control.readOnly = original.readOnly;
+        if ('disabled' in control) control.disabled = original.disabled;
+        readOnlyOriginal.delete(control);
+      }
+      continue;
+    }
+    if (!readOnlyOriginal.has(control)) readOnlyOriginal.set(control, {
+      contentEditable: control.getAttribute('contenteditable'), readOnly: control.readOnly, disabled: control.disabled
+    });
+    if (isContentEditable) control.setAttribute('contenteditable', 'false');
+    else if (control.matches('input[type="search"]')) continue;
+    else if ('readOnly' in control && control.type !== 'checkbox' && control.type !== 'radio' && control.type !== 'range' && control.type !== 'file') control.readOnly = true;
+    else if ('disabled' in control && !(control.tagName === 'BUTTON' && allowedButton)) control.disabled = true;
+  }
+}
+
+export function setReadOnly(value) {
+  readOnly = Boolean(value);
+  renderAll();
 }
 
 function renderSystemLabel() {
-  const field = document.getElementById('character-system-label');
+  const badge = document.getElementById('workspace-system');
+  const name = document.getElementById('workspace-system-name');
+  const railCard = document.getElementById('nav-system-card');
+  const railName = document.getElementById('nav-system-name');
   const profiles = store.getSystemProfiles?.() || [];
   const profile = profiles.find(item => item.id === character.systemId);
-  field.hidden = profiles.length === 0;
-  field.textContent = profiles.length ? `Sistema · ${profile?.title || character.systemTitle || character.systemId || ''}` : '';
+  const builtInNames = { dnd5e: 'D&D 5e', tormenta20: 'Tormenta20' };
+  const systemName = profile?.title || character.systemTitle || builtInNames[character.systemId] || character.systemId || '';
+  badge.hidden = !systemName;
+  railCard.hidden = !systemName;
+  name.textContent = systemName;
+  railName.textContent = systemName;
 }
 
 function renderInfoFields() {
@@ -142,6 +229,9 @@ function renderCharacterPhoto() {
   const trigger = document.getElementById('btn-character-photo');
   const image = document.getElementById('character-photo');
   const photo = character.info.photo || '';
+  const navImage = document.getElementById('nav-character-photo');
+  const navInitial = document.getElementById('nav-character-initial');
+  const characterName = character.info.name?.trim() || 'Caçador';
   trigger.style.setProperty('--portrait-width', `${character.info.photoWidth}px`);
   trigger.style.setProperty('--portrait-height', `${character.info.photoHeight}px`);
   trigger.style.setProperty('--portrait-x', `${character.info.photoX}%`);
@@ -157,6 +247,11 @@ function renderCharacterPhoto() {
     image.alt = '';
   }
   document.getElementById('character-photo-placeholder').hidden = Boolean(photo);
+  navImage.hidden = !photo;
+  if (photo) navImage.src = photo;
+  else navImage.removeAttribute('src');
+  navInitial.textContent = characterName.charAt(0).toLocaleUpperCase('pt-BR');
+  document.getElementById('nav-character-name').textContent = characterName;
 }
 
 function bindCharacterPhoto() {
@@ -375,79 +470,20 @@ function bindResourceAdd() {
   document.getElementById('btn-add-resource').addEventListener('click', () => store.dispatch('addResource'));
 }
 
-function bindTabs() {
-  TAB_LIST.forEach(name => {
-    document.getElementById(`tab-btn-${name}`).addEventListener('click', () => switchTab(name));
-  });
+function setActiveSheetId(id) {
+  themeManager?.setCurrentSheet(id);
 }
 
-function switchTab(activeName) {
-  TAB_LIST.forEach(name => {
-    const btn = document.getElementById(`tab-btn-${name}`);
-    const panel = document.getElementById(`tab-${name}`);
-    const isActive = name === activeName;
-    btn.setAttribute('aria-selected', String(isActive));
-    panel.hidden = !isActive;
-  });
+async function hydrateRemoteThemes() {
+  if (!themeManager) return;
+  try { await themeManager.hydrateRemote(); }
+  catch { /* Local fallback remains active if remote themes fail to load. */ }
 }
 
-function renderEntryList(listName) {
-  const panel = document.getElementById(`tab-${listName}`);
-  const config = ENTRY_CONFIG[listName];
-  const calculated = calculateCharacter(character);
-  const entries = character[listName];
-
-  const cardsHTML = entries.map(entry => `
-    <div class="entry-card" data-entry-id="${entry.id}" data-list="${listName}" tabindex="0" role="button">
-      <div class="entry-card__title" data-component-label="record:${listName}:${entry.id}">${escapeHTML(entry.title)}</div>
-      <div class="entry-card__subtitle">${escapeHTML(config.subtitle(entry))}</div>
-      ${listName === 'spells' ? spellSummary(calculated.spells[entry.id], entry.id) : ''}
-      <div class="entry-card__excerpt">${escapeHTML(entry.description || '')}</div>
-    </div>`).join('');
-
-  const emptyHTML = entries.length === 0
-    ? `<div class="empty-hint">Nenhum registro ainda. Clique em "+ Novo" para começar.</div>` : '';
-
-  panel.innerHTML = emptyHTML + cardsHTML + `
-    <div class="entry-card entry-card--new" data-add="${listName}" tabindex="0" role="button">+ ${config.eyebrow}</div>`;
-
-  panel.querySelectorAll('[data-entry-id]').forEach(card => {
-    card.addEventListener('click', () => openEntryModal(listName, card.dataset.entryId));
-  });
-  panel.querySelector('[data-add]').addEventListener('click', () => openEntryModal(listName, null));
-  panel.querySelectorAll('[role="button"]').forEach(card => card.addEventListener('keydown', event => {
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); }
-  }));
-}
-
-function openEntryModal(listName, entryId) {
-  const config = ENTRY_CONFIG[listName];
-  const entry = entryId ? character[listName].find(e => e.id === entryId) : null;
-
-  if (listName === 'spells') { calculationsUI.openSpell(entry); return; }
-  modal.open({
-    eyebrow: displayName(character, store.getDocument().sheetAppearance, `tab:${listName}`, config.eyebrow),
-    entry: entry,
-    fields: config.fields,
-    onSave: data => store.dispatch('saveEntry', { list: listName, id: entry?.id, data }),
-    onDelete: entry ? () => store.dispatch('deleteEntry', { list: listName, id: entry.id }) : null
-  });
-}
-
-function spellSummary(result, id) {
-  const trigger = `<span data-component-label="spell:${id}">DT</span>`;
-  if (result.error) return `<p class="spell-dt rule-errors" role="alert">${trigger}: ${escapeHTML(result.error)}</p>`;
-  if (result.value == null) return `<p class="spell-dt">Sem ${trigger}</p>`;
-  const resistance = result.resistance ? displayName(character, store.getDocument().sheetAppearance, `save:${result.resistance}`) : 'Sem resistência definida';
-  return `<p class="spell-dt" title="${escapeHTML(Object.entries(result.variables || {}).map(([k, v]) => `${k} = ${v}`).join(' · '))}">${trigger} ${result.value} · ${escapeHTML(resistance)}${result.bonus ? ` · bônus específico ${result.bonus}` : ''}</p>`;
-}
-
-function escapeHTML(str) {
-  return String(str ?? '').replace(/[&<>"']/g, s => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[s]));
+function openSharedThemePreview(shareToken) {
+  return themeGallery?.open({ shareToken });
 }
 
 function selectPage(key) { navigation.select(key, { focus: true, push: true }); }
 
-export { init, renderAll, selectPage };
+export { init, renderAll, selectPage, setActiveSheetId, hydrateRemoteThemes, openSharedThemePreview };

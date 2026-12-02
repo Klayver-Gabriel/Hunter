@@ -1,0 +1,634 @@
+/* Theme System presentation layer: consumes design tokens and safe data-theme-* attributes only. */
+
+.theme-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.theme-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--void) var(--theme-overlay-alpha, 68%), transparent);
+}
+
+html[data-theme-custom="true"] body {
+  background: var(--theme-page-bg, var(--void));
+  font-size: var(--theme-font-size, var(--text-md));
+}
+
+html[data-theme-custom="true"] :is(h1, h2, h3, h4, .panel__title, .guild-card__name, .entry-card__title) {
+  font-weight: var(--theme-heading-weight, var(--weight-semibold));
+  letter-spacing: var(--theme-letter-spacing, 0em);
+}
+html[data-theme-heading-style="uppercase"] :is(.panel__title, .subsection-title, .record-group__title) {
+  text-transform: uppercase;
+  letter-spacing: max(var(--theme-letter-spacing, 0.04em), 0.04em);
+}
+html[data-theme-heading-style="italic"] :is(.panel__title, .guild-card__name, .entry-card__title) {
+  font-style: italic;
+}
+
+html[data-theme-numeric-style="tabular"] .mono,
+html[data-theme-numeric-style="tabular"] :is(.attr-tile__score, .metric-card__value, .guild-seal__level) {
+  font-variant-numeric: tabular-nums;
+}
+html[data-theme-numeric-style="oldstyle"] :is(.attr-tile__score, .metric-card__value, .guild-seal__level) {
+  font-variant-numeric: oldstyle-nums;
+}
+html[data-theme-numeric-style="badge"] :is(.attr-tile__mod, .metric-card__value) {
+  font-family: var(--font-mono);
+}
+
+/* Global component shapes, borders, shadows, and density */
+html[data-theme-custom="true"] :is(.panel, .guild-card, .entry-card, .metric-card, .attr-tile, .skill-group, .library-card, .buff-card, .calculation-card, .temporal-card, .theme-visual-group) {
+  border-radius: var(--theme-radius, var(--radius-md));
+  border-style: var(--theme-border-style, solid);
+  box-shadow: var(--theme-shadow, var(--shadow-inset));
+}
+html[data-theme-border-style="subtle"] :is(.panel, .guild-card, .entry-card, .metric-card, .attr-tile, .skill-group) {
+  border-color: color-mix(in srgb, var(--iron-line) 48%, transparent);
+}
+html[data-theme-border-style="none"] :is(.panel, .guild-card, .entry-card, .metric-card, .attr-tile, .skill-group) {
+  border-width: 0;
+}
+html[data-theme-surface="card"] :is(.panel, .guild-card) {
+  background: var(--iron-panel-lt);
+}
+html[data-theme-surface="flat"] :is(.panel, .guild-card, .entry-card, .metric-card, .attr-tile) {
+  box-shadow: none;
+}
+
+html[data-theme-custom="true"] .panel,
+html[data-theme-custom="true"] .guild-card {
+  padding: var(--theme-density-pad, var(--sp-5));
+}
+html[data-theme-custom="true"] .sheet-page,
+html[data-theme-custom="true"] .sheet-grid {
+  gap: var(--theme-density-gap, var(--sp-5));
+}
+
+/* Category component styles */
+html[data-theme-attr-style="badge"] .attr-tile {
+  border-radius: 999px;
+  padding-inline: var(--sp-4);
+}
+html[data-theme-attr-style="minimal"] .attr-tile {
+  background: transparent;
+  border-color: transparent;
+  border-bottom: 1px solid var(--iron-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme-attr-style="framed"] .attr-tile {
+  border-width: 2px;
+  border-color: color-mix(in srgb, var(--guild-gold) 55%, var(--iron-line));
+}
+
+html[data-theme-attr-indicator="circle"] .attr-tile__mod {
+  min-width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  padding: 0 6px;
+}
+html[data-theme-attr-indicator="bracket"] .attr-tile__mod {
+  border-radius: 2px;
+  border-left: 2px solid var(--guild-gold);
+  border-right: 2px solid var(--guild-gold);
+  border-top: 0;
+  border-bottom: 0;
+}
+html[data-theme-attr-indicator="plain"] .attr-tile__mod {
+  background: transparent;
+  border: 0;
+}
+
+html[data-theme-skill-style="striped"] .skill-row:nth-child(even) {
+  background: color-mix(in srgb, var(--iron-panel-lt) 55%, var(--iron-panel));
+}
+html[data-theme-skill-style="compact"] .skill-row {
+  min-height: 30px;
+  padding: 3px 8px;
+}
+html[data-theme-skill-style="cards"] .skill-groups {
+  gap: var(--sp-4);
+}
+html[data-theme-skill-style="cards"] .skill-row {
+  margin: 4px 6px;
+  border-radius: var(--radius-sm);
+  border-width: 1px;
+}
+
+html[data-theme-resource-bar="sharp"] .resource__track { border-radius: 2px; height: 12px; }
+html[data-theme-resource-bar="slim"] .resource__track { height: 5px; }
+html[data-theme-resource-bar="segmented"] .resource__track {
+  border-radius: 3px;
+  height: 12px;
+  mask-image: repeating-linear-gradient(90deg, #000 0 14px, transparent 14px 17px);
+}
+
+html[data-theme-record-style="modular"] .entry-card {
+  border-left: 3px solid var(--guild-gold);
+}
+html[data-theme-record-style="bordered"] .entry-card {
+  border-width: 2px;
+  border-color: color-mix(in srgb, var(--guild-gold) 42%, var(--iron-line));
+}
+
+/* Textures (pure CSS patterns, zero external fetches) */
+html[data-theme-texture="grain"] body::before,
+html[data-theme-texture="grid"] body::before,
+html[data-theme-texture="parchment"] body::before,
+html[data-theme-texture="runes"] body::before,
+html[data-theme-texture="scanlines"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+html[data-theme-texture="grid"] body::before {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--accent-cyan) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--accent-cyan) 7%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+html[data-theme-texture="scanlines"] body::before {
+  background-image: repeating-linear-gradient(0deg, rgb(255 255 255 / 3%) 0 1px, transparent 1px 4px);
+}
+html[data-theme-texture="grain"] body::before {
+  background-image: radial-gradient(color-mix(in srgb, var(--parchment) 5%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+html[data-theme-texture="parchment"] body::before {
+  background-image:
+    radial-gradient(ellipse at 20% 15%, color-mix(in srgb, var(--guild-gold) 10%, transparent), transparent 60%),
+    radial-gradient(ellipse at 85% 80%, color-mix(in srgb, var(--guild-gold) 12%, transparent), transparent 55%);
+}
+html[data-theme-texture="runes"] body::before {
+  background-image: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--guild-gold) 9%, transparent) 0, transparent 55%);
+}
+
+/* Ornaments on section headings */
+.theme-section-icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: -3px;
+  margin-inline-end: 8px;
+  color: var(--guild-gold);
+  flex-shrink: 0;
+}
+html[data-theme-ornament="line"] .panel__header {
+  border-bottom: 2px solid color-mix(in srgb, var(--guild-gold) 55%, var(--iron-line));
+}
+html[data-theme-ornament="diamond"] .panel__title::after {
+  content: " ✦";
+  color: var(--guild-gold);
+  font-size: 0.78em;
+  opacity: 0.85;
+}
+html[data-theme-ornament="runic"] .panel__title::before {
+  content: "◈ ";
+  color: var(--guild-gold);
+  font-size: 0.8em;
+}
+html[data-theme-ornament="brackets"] .panel__title::before {
+  content: "[ ";
+  color: var(--accent-cyan);
+}
+html[data-theme-ornament="brackets"] .panel__title::after {
+  content: " ]";
+  color: var(--accent-cyan);
+}
+
+/* Layout Manager dynamic grids, slots, and visual groups */
+.sheet-grid {
+  grid-template-columns: var(--overview-columns, minmax(260px, 1fr) 1.5fr);
+}
+.rules-layout {
+  grid-template-columns: var(--rules-columns, minmax(220px, .72fr) minmax(0, 1.6fr));
+}
+.equipment-layout {
+  grid-template-columns: var(--equipment-columns, repeat(2, minmax(0, 1fr)));
+}
+@media (max-width: 900px) {
+  .sheet-grid,
+  .rules-layout,
+  .equipment-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.overview-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--theme-density-gap, var(--sp-5));
+  min-width: 0;
+}
+[data-layout-hidden] { display: none !important; }
+[data-layout-width="full"] { grid-column: 1 / -1; }
+@media (min-width: 901px) {
+  [data-layout-area="left"] { grid-column: 1; }
+  [data-layout-area="right"] { grid-column: 2; }
+}
+
+.theme-visual-group {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: var(--border-thin);
+  border-radius: var(--theme-radius, var(--radius-lg));
+  background: color-mix(in srgb, var(--iron-panel) 55%, transparent);
+}
+.theme-visual-group__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: var(--border-subtle);
+  padding-bottom: var(--sp-2);
+}
+.theme-visual-group__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--parchment);
+}
+.theme-visual-group__toggle svg {
+  width: 15px;
+  height: 15px;
+  stroke: var(--guild-gold);
+  stroke-width: 1.8;
+  transition: transform var(--transition-fast);
+}
+.theme-visual-group__toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.theme-visual-group__toggle h3 {
+  font-size: var(--text-md);
+  color: var(--guild-gold-br);
+}
+.theme-visual-group__body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--theme-density-gap, var(--sp-4));
+}
+.theme-visual-group__body[hidden] { display: none; }
+
+/* Theme Editor & Gallery Modal Shell */
+.theme-studio-dialog {
+  width: min(1140px, 96vw);
+  max-width: 96vw;
+  max-height: 92dvh;
+  padding: 0;
+  margin: auto;
+  border: var(--border-thin);
+  border-radius: var(--radius-xl);
+  background: var(--iron-panel);
+  color: var(--parchment);
+  box-shadow: var(--shadow-lift);
+  overflow: hidden;
+}
+.theme-studio-dialog::backdrop { background: var(--overlay-backdrop); }
+.theme-studio {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  max-height: 92dvh;
+}
+.theme-studio__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: var(--border-thin);
+  background: var(--void-deep);
+}
+.theme-studio__title-wrap small {
+  display: block;
+  color: var(--guild-gold);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.theme-studio__title-wrap h2 { font-size: var(--text-xl); }
+.theme-studio__header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.theme-studio__body {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr) 320px;
+  min-height: 0;
+  overflow: hidden;
+}
+.theme-studio__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-4);
+  border-right: var(--border-subtle);
+  background: var(--surface-recessed);
+  overflow-y: auto;
+}
+.theme-studio__tab {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--parchment-dim);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+.theme-studio__tab:hover { color: var(--parchment); background: var(--iron-panel); }
+.theme-studio__tab[aria-selected="true"] {
+  color: var(--parchment);
+  background: var(--iron-panel-lt);
+  border-color: var(--guild-gold);
+}
+
+.theme-studio__panel {
+  padding: var(--sp-5);
+  overflow-y: auto;
+  min-width: 0;
+}
+.theme-studio__panel h3 {
+  font-size: var(--text-lg);
+  margin-bottom: var(--sp-3);
+}
+.theme-studio__group {
+  margin-bottom: var(--sp-5);
+  padding-bottom: var(--sp-4);
+  border-bottom: var(--border-subtle);
+}
+.theme-studio__group:last-child { border-bottom: 0; margin-bottom: 0; }
+.theme-studio__group h4 {
+  font-size: var(--text-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--parchment-dim);
+  margin-bottom: var(--sp-3);
+}
+
+.theme-studio__preview-pane {
+  padding: var(--sp-4);
+  border-left: var(--border-subtle);
+  background: var(--void-deep);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.theme-preview-stage {
+  padding: var(--sp-4);
+  border: var(--border-thin);
+  border-radius: var(--theme-radius, var(--radius-md));
+  background: var(--theme-page-bg, var(--void));
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.theme-preview-card {
+  padding: var(--sp-3);
+  border: 1px var(--theme-border-style, solid) var(--iron-line);
+  border-radius: var(--theme-radius, var(--radius-md));
+  background: var(--iron-panel);
+  box-shadow: var(--theme-shadow, none);
+}
+.theme-preview-card__title {
+  font-family: var(--font-display);
+  font-weight: var(--theme-heading-weight, 600);
+  color: var(--parchment);
+  margin-bottom: 4px;
+}
+.theme-preview-card__text {
+  font-size: var(--text-xs);
+  color: var(--parchment-dim);
+}
+.theme-preview-attrs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.theme-studio__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5);
+  border-top: var(--border-thin);
+  background: var(--void-deep);
+}
+.theme-studio__status {
+  font-size: var(--text-xs);
+  color: var(--parchment-dim);
+  margin: 0;
+}
+
+.theme-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: var(--sp-3);
+}
+.theme-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--text-xs);
+  color: var(--parchment-dim);
+}
+.theme-field select,
+.theme-field input[type="text"],
+.theme-field input[type="number"],
+.theme-field textarea {
+  width: 100%;
+  min-width: 0;
+  background: var(--iron-panel-lt);
+  color: var(--parchment);
+  border: var(--border-thin);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+.theme-color-control {
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  gap: 6px;
+  align-items: center;
+}
+.theme-color-control input[type="color"] {
+  width: 42px;
+  height: 36px;
+  padding: 2px;
+  border: var(--border-thin);
+  border-radius: var(--radius-sm);
+  background: var(--surface-recessed);
+  cursor: pointer;
+}
+.theme-palette-grid,
+.theme-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: var(--sp-3);
+}
+.theme-palette-btn,
+.theme-preset-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: var(--border-thin);
+  border-radius: var(--radius-md);
+  background: var(--iron-panel-lt);
+  color: var(--parchment);
+  text-align: left;
+}
+.theme-palette-btn:hover,
+.theme-preset-card:hover { border-color: var(--guild-gold); }
+.theme-preset-card[data-active="true"] {
+  border-color: var(--guild-gold);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--guild-gold) 32%, transparent);
+}
+.theme-swatches {
+  display: flex;
+  gap: 4px;
+}
+.theme-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 22%);
+}
+.theme-preset-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 0.7rem;
+  color: var(--parchment-faint);
+}
+.theme-preset-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+
+/* Layout drag list inside editor */
+.layout-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.layout-editor-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: 10px 12px;
+  border: var(--border-thin);
+  border-radius: var(--radius-sm);
+  background: var(--iron-panel-lt);
+}
+.layout-editor-item--dragging { opacity: 0.55; border-style: dashed; border-color: var(--accent-cyan); }
+.layout-editor-item__left {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.layout-editor-handle {
+  padding: 4px 6px;
+  border: var(--border-thin);
+  border-radius: var(--radius-xs);
+  background: var(--surface-recessed);
+  color: var(--parchment-dim);
+  cursor: grab;
+  touch-action: none;
+}
+.layout-editor-item__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.layout-editor-item__controls select {
+  min-height: 32px;
+  padding: 3px 8px;
+  font-size: var(--text-xs);
+}
+
+.theme-gallery-dialog {
+  width: min(980px, 95vw);
+  max-width: 95vw;
+  max-height: 90dvh;
+  padding: var(--sp-5);
+  margin: auto;
+  border: var(--border-thin);
+  border-radius: var(--radius-xl);
+  background: var(--iron-panel);
+  color: var(--parchment);
+  box-shadow: var(--shadow-lift);
+  overflow-y: auto;
+}
+.theme-gallery-dialog::backdrop { background: var(--overlay-backdrop); }
+.theme-gallery-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+.theme-gallery-section { margin-bottom: var(--sp-5); }
+.theme-gallery-section h3 { font-size: var(--text-lg); margin-bottom: var(--sp-3); }
+.theme-import-preview {
+  padding: var(--sp-4);
+  margin-top: var(--sp-3);
+  border: var(--border-thin);
+  border-radius: var(--radius-md);
+  background: var(--surface-recessed);
+}
+.theme-share-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.theme-share-box input {
+  flex: 1 1 240px;
+}
+
+@media (max-width: 980px) {
+  .theme-studio__body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .theme-studio__nav {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: var(--border-subtle);
+  }
+  .theme-studio__tab { width: auto; white-space: nowrap; }
+  .theme-studio__preview-pane { display: none; }
+}
+@media (max-width: 560px) {
+  .theme-studio-dialog { width: 100vw; max-width: 100vw; max-height: 100dvh; border-radius: 0; }
+  .theme-studio { max-height: 100dvh; }
+  .theme-studio__panel { padding: var(--sp-3); }
+}

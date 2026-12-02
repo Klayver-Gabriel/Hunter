@@ -60,11 +60,11 @@ export function applyComponentVisibility(root, entries, appearance, removing) {
     ['#attr-grid', '.attr-tile'], ['#attributes', '#attr-grid'],
     ['#resource-stack', '.resource'], ['.sheet-grid', ':scope > section'],
     ['#rule-metrics', '.metric-card'], ['#saving-throws', '.save-row'],
-    ['.rules-layout > div:first-child', '#saving-throws'],
+    ['.rules-layout > div:has(#saving-throws)', '#saving-throws'],
     ['.skill-group', '.skill-row'], ['#skill-groups', '.skill-group'],
     ['.skills-column', '#skill-groups, .skill-template-toolbar'], ['.rules-layout', ':scope > div'],
     ['.mastery-controls', ':scope > label'], ['.toolbar-row', ':scope > label'],
-    ['#armor-slots', '.armor-slot, .armor-total'], ['.equipment-layout > div:first-child', '#armor-slots'],
+    ['#armor-slots', '.armor-slot, .armor-total'], ['.equipment-layout > div:has(#armor-slots)', '#armor-slots'],
     ['.equipment-layout', ':scope > div'],
     ['#library', '.library-block']
   ];

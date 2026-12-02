@@ -4,6 +4,60 @@ import { exportFile, newSheet, openSheetDialog, saveInAccount } from './helpers/
 
 import { mockCloud } from './helpers/mockCloud.js';
 
+test('campaign invitation, approval, roster linking and shared read-only sheets work across accounts', async ({ page, browser }) => {
+  const master = await mockCloud(page);
+  await page.goto('/'); await newSheet(page);
+  await page.locator('[data-field="info.name"]').fill('Personagem da Conta A');
+  await page.locator('[data-field="info.name"]').press('Enter');
+  await expect(page.locator('#save-indicator-text')).toHaveText('Salvo');
+  await page.locator('#btn-my-sheets').click();
+  await page.locator('#campaign-create-form [name="title"]').fill('O eclipse');
+  await page.locator('#campaign-create-form button[type="submit"]').click();
+  const campaign = page.locator('.campaign-card').filter({ hasText: 'O eclipse' });
+  await expect(campaign).toBeVisible();
+  const invitation = new URL(await campaign.locator('[data-invite-url]').inputValue()).searchParams.get('campaignInvite');
+  expect(invitation).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  await page.locator('.picker-card__campaigns summary').first().click();
+  await page.locator('.picker-card__campaigns input').first().check();
+
+  const playerContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const player = await playerContext.newPage();
+  await mockCloud(player, master.sharedData, { id: 'account-b', name: 'Conta B' });
+  try {
+    await player.goto(page.url()); await newSheet(player);
+    await player.locator('[data-field="info.name"]').fill('Personagem da Conta B');
+    await player.locator('[data-field="info.name"]').press('Enter');
+    await expect(player.locator('#save-indicator-text')).toHaveText('Salvo');
+    await player.locator('#btn-my-sheets').click();
+    await player.locator('#campaign-join-form [name="invite"]').fill(invitation);
+    await player.locator('#campaign-join-form button[type="submit"]').click();
+    await expect(player.locator('#campaign-status')).toContainText('Pedido enviado');
+
+    await page.locator('.picker-card__campaigns').first().scrollIntoViewIfNeeded();
+    await page.locator('[data-campaign-close]').click();
+    await page.locator('#picker-refresh').click();
+    await campaign.getByRole('button', { name: 'Abrir sala' }).click();
+    await expect(page.locator('#campaign-requests')).toContainText('Conta B');
+    await page.locator('#campaign-requests').getByRole('button', { name: 'Aprovar' }).click();
+    await expect(page.locator('#campaign-members')).toContainText('Conta B');
+    await page.locator('[data-campaign-close]').click();
+
+    await player.locator('#picker-refresh').click();
+    await expect(player.locator('.campaign-card').filter({ hasText: 'O eclipse' })).toContainText('Jogador');
+    await player.locator('.picker-card__campaigns summary').first().click();
+    await player.locator('.picker-card__campaigns input').first().check();
+    await player.locator('.campaign-card').filter({ hasText: 'O eclipse' }).getByRole('button', { name: 'Abrir sala' }).click();
+    await expect(player.locator('#campaign-characters')).toContainText('Personagem da Conta A');
+    await expect(player.locator('#campaign-characters')).toContainText('Personagem da Conta B');
+    await player.locator('#campaign-characters .campaign-character').filter({ hasText: 'Conta A' }).getByRole('button', { name: 'Abrir ficha' }).click();
+    await expect(player.locator('#sheet-access-note')).toBeVisible();
+    await expect(player.locator('[data-field="info.name"]')).toHaveText('Personagem da Conta A');
+    await expect(player.locator('[data-attr="for"]')).not.toBeEditable();
+  } finally {
+    await playerContext.close();
+  }
+});
+
 test('remote CRUD, failed save, retry, copy conflict and export preserve browser data', async ({ page }) => {
   const cloud = await mockCloud(page);
   await page.addInitScript(() => localStorage.setItem('hunterscodex:sheet:v1', 'private-local-original'));

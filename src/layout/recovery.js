@@ -24,5 +24,7 @@ export function showRecovery({ loaded, error, recover, readFile, onStatus }) {
   const retry = document.createElement('button'); retry.className = 'btn'; retry.textContent = 'Tentar novamente';
   retry.onclick = () => location.reload(); panel.append(restore, input, retry, status);
   document.getElementById('app').replaceChildren(panel);
-  document.querySelector('.guild-nav').hidden = true; onStatus('error');
+  document.querySelector('.guild-nav').hidden = true;
+  document.getElementById('guild-nav-toggle').hidden = true;
+  onStatus('error');
 }

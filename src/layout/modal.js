@@ -3,6 +3,7 @@ import { createPhotoDataUrl } from './photo.js';
 
 let els = null;
 let currentConfig = null; // { listName, entry, eyebrow, fields, onSave, onDelete }
+let readOnly = false;
 
 function cacheEls() {
   if (els) return els;
@@ -90,7 +91,7 @@ function open(config) {
   els.titleInput.value = (config.entry && config.entry.title) || '';
 
   els.body.innerHTML = (config.fields || []).map(f =>
-    buildFieldHTML(f, config.entry ? config.entry[f.key] : '')
+    buildFieldHTML(f, config.entry ? config.entry[f.key] : (config.defaults?.[f.key] ?? ''))
   ).join('');
   els.saveBtn.disabled = false;
 
@@ -142,10 +143,25 @@ function open(config) {
   });
 
   els.deleteBtn.style.display = config.onDelete ? '' : 'none';
+  applyReadOnly();
 
   els.backdrop.hidden = false;
-  els.titleInput.focus();
+  (readOnly ? els.closeBtn : els.titleInput).focus();
 }
+
+function applyReadOnly() {
+  if (!els) return;
+  const locked = readOnly && Boolean(currentConfig?.entry);
+  els.titleInput.readOnly = locked;
+  els.body.querySelectorAll('input,textarea').forEach(control => { control.readOnly = locked; });
+  els.body.querySelectorAll('select,button').forEach(control => { control.disabled = locked; });
+  els.body.querySelectorAll('.modal__photo-actions, [data-photo-choose], [data-photo-remove]').forEach(control => { control.hidden = locked; });
+  els.saveBtn.hidden = locked;
+  els.deleteBtn.hidden = locked;
+  els.cancelBtn.textContent = locked ? 'Fechar' : 'Cancelar';
+}
+
+function setReadOnly(value) { readOnly = Boolean(value); applyReadOnly(); }
 
 function close() {
   if (!els) return;
@@ -192,4 +208,4 @@ function init() {
   });
 }
 
-export { init, open, close };
+export { init, open, close, setReadOnly };

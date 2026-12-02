@@ -85,3 +85,39 @@ test('remoção visual é reversível, imutável e preserva dados e rótulos', (
   store.setComponentHidden('section:attributes', false);
   assert.equal(store.getDocument().sheetAppearance.components['attribute:con'].hidden, true);
 });
+
+test('grupos de poderes permitem criar, renomear, reordenar, colapsar e excluir sem perder poderes', () => {
+  const store = createStore(createDefault());
+  store.dispatch('createPowerGroup', { id: 'grp_combate', title: 'Combate' });
+  store.dispatch('createPowerGroup', { id: 'grp_exploracao', title: 'Exploração' });
+  assert.deepEqual(store.getState().powerGroups.map(g => g.title), ['Combate', 'Exploração']);
+
+  assert.throws(() => store.dispatch('createPowerGroup', { title: '   ' }), /1 a 120/);
+  assert.throws(() => store.dispatch('saveEntry', { list: 'powers', data: { title: 'Inválido', groupId: 'inexistente' } }), /Grupo/);
+
+  store.dispatch('saveEntry', { list: 'powers', data: { id: 'p1', title: 'Postura defensiva', groupId: 'grp_combate', description: 'Linha 1\nLinha 2' } });
+  store.dispatch('saveEntry', { list: 'powers', data: { id: 'p2', title: 'Golpe firme', groupId: 'grp_combate' } });
+  store.dispatch('saveEntry', { list: 'powers', data: { id: 'p3', title: 'Passo silencioso', groupId: 'grp_exploracao' } });
+
+  store.dispatch('moveEntry', { list: 'powers', id: 'p2', groupId: 'grp_combate', beforeId: 'p1' });
+  assert.deepEqual(store.getState().powers.filter(p => p.groupId === 'grp_combate').map(p => p.id), ['p2', 'p1']);
+
+  store.dispatch('moveEntry', { list: 'powers', id: 'p3', groupId: 'grp_combate', beforeId: 'p1' });
+  assert.deepEqual(store.getState().powers.filter(p => p.groupId === 'grp_combate').map(p => p.id), ['p2', 'p3', 'p1']);
+
+  store.dispatch('moveEntry', { list: 'powers', id: 'p2', groupId: null, beforeId: null });
+  assert.equal(store.getState().powers.find(p => p.id === 'p2').groupId, undefined);
+
+  store.dispatch('renamePowerGroup', { id: 'grp_combate', title: 'Marcial' });
+  store.dispatch('togglePowerGroup', { id: 'grp_combate' });
+  store.dispatch('movePowerGroup', { id: 'grp_exploracao', beforeId: 'grp_combate' });
+  assert.deepEqual(store.getState().powerGroups.map(g => [g.id, g.title, g.collapsed]), [
+    ['grp_exploracao', 'Exploração', false],
+    ['grp_combate', 'Marcial', true]
+  ]);
+
+  store.dispatch('deletePowerGroup', { id: 'grp_combate' });
+  assert.deepEqual(store.getState().powerGroups.map(g => g.id), ['grp_exploracao']);
+  assert.equal(store.getState().powers.length, 3);
+  assert.equal(store.getState().powers.every(p => p.groupId == null), true);
+});

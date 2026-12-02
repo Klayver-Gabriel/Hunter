@@ -16,6 +16,16 @@ function upsert(list, value) {
   const index = list.findIndex(item => item.id === value.id);
   if (index < 0) list.push(value); else list[index] = value;
 }
+function normalizePowerData(c, rawData) {
+  const data = { ...(rawData || {}) };
+  if (Object.hasOwn(data, 'groupId')) {
+    const groupId = String(data.groupId || '').trim();
+    if (!groupId) data.groupId = null;
+    else if (!(c.powerGroups || []).some(g => g.id === groupId)) throw Error('Grupo de poderes inválido.');
+    else data.groupId = groupId;
+  }
+  return data;
+}
 
 /** Commands mutate only the store's private draft, never a renderer snapshot. */
 export function applyCommand(c, type, p = {}) {
@@ -130,9 +140,21 @@ export function applyCommand(c, type, p = {}) {
     case 'deleteEntry':
       if (!['powers', 'spells', 'journal'].includes(p.list)) throw Error('Lista inválida.');
       if (type === 'deleteEntry') { C.removeEntry(c, p.list, p.id); if (p.list === 'spells') delete c.calculations.rules[`spell:${p.id}`]; }
-      else if (p.id) C.updateEntry(c, p.list, p.id, p.data);
-      else C.addEntry(c, p.list, p.data);
+      else {
+        const data = p.list === 'powers' ? normalizePowerData(c, p.data) : p.data;
+        if (p.id) C.updateEntry(c, p.list, p.id, data);
+        else C.addEntry(c, p.list, data);
+      }
       break;
+    case 'moveEntry':
+      if (!['powers', 'spells', 'journal'].includes(p.list)) throw Error('Lista inválida.');
+      C.moveEntry(c, p.list, p.id, { groupId: p.groupId, beforeId: p.beforeId });
+      break;
+    case 'createPowerGroup': C.createPowerGroup(c, { id: p.id, title: p.title }); break;
+    case 'renamePowerGroup': C.renamePowerGroup(c, p.id, p.title); break;
+    case 'togglePowerGroup': C.togglePowerGroup(c, p.id, p.collapsed); break;
+    case 'deletePowerGroup': C.deletePowerGroup(c, p.id); break;
+    case 'movePowerGroup': C.movePowerGroup(c, p.id, p.beforeId); break;
     case 'setCalculationRule': {
       if (!targetIds(c).includes(p.target)) throw Error('Característica inexistente.');
       const previous = calculateCharacter(c);

@@ -1,7 +1,9 @@
 export function showWorkspace(mode) {
   document.getElementById('login-screen').hidden = true;
   document.getElementById('sheet-picker').hidden = true;
-  for (const element of document.querySelectorAll('#app, .guild-nav, .skip-link, #save-indicator')) element.hidden = false;
+  for (const element of document.querySelectorAll('#app, .guild-nav, #guild-nav-toggle, .skip-link, #save-indicator')) element.hidden = false;
+  const collapsedOnDesktop = document.documentElement.dataset.navCollapsed === 'true' && matchMedia('(min-width: 721px)').matches;
+  document.querySelector('.guild-nav').hidden = collapsedOnDesktop;
   document.querySelector('.app-footer').textContent = mode === 'local' ? 'Cheets · Armazenamento neste navegador' : 'Cheets · Fichas da sua conta';
   const pickerButton = document.getElementById('btn-my-sheets');
   if (pickerButton) pickerButton.hidden = mode !== 'remote';
@@ -11,7 +13,7 @@ export function showWorkspace(mode) {
 export function showSheetPicker() {
   document.getElementById('login-screen').hidden = true;
   document.getElementById('sheet-picker').hidden = false;
-  for (const element of document.querySelectorAll('#app, .guild-nav, .skip-link, #save-indicator')) element.hidden = true;
+  for (const element of document.querySelectorAll('#app, .guild-nav, #guild-nav-toggle, .skip-link, #save-indicator')) element.hidden = true;
   document.documentElement.dataset.appState = 'picker';
 }
 

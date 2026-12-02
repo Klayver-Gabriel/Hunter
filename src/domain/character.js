@@ -78,6 +78,7 @@ function createDefault() {
     attributes: { for: 10, des: 10, con: 10, int: 10, sab: 10, car: 10 },
     resources: DEFAULT_RESOURCES.map(r => ({ ...r })),
     powers: [],
+    powerGroups: [],
     spells: [],
     journal: [],
     dnd: {
@@ -151,6 +152,7 @@ function addEntry(character, listName, partial) {
     ...partial,
     createdAt: new Date().toISOString()
   };
+  if (Object.hasOwn(entry, 'groupId') && !entry.groupId) delete entry.groupId;
   character[listName].push(entry);
   character.meta.updatedAt = new Date().toISOString();
   return entry;
@@ -160,7 +162,9 @@ function updateEntry(character, listName, entryId, partial) {
   const list = character[listName];
   const idx = list.findIndex(e => e.id === entryId);
   if (idx === -1) return null;
-  list[idx] = { ...list[idx], ...partial };
+  const updated = { ...list[idx], ...partial };
+  if (Object.hasOwn(updated, 'groupId') && !updated.groupId) delete updated.groupId;
+  list[idx] = updated;
   character.meta.updatedAt = new Date().toISOString();
   return list[idx];
 }
@@ -170,9 +174,117 @@ function removeEntry(character, listName, entryId) {
   character.meta.updatedAt = new Date().toISOString();
 }
 
+function validateGroupTitle(title) {
+  const value = String(title ?? '').trim();
+  if (!value || value.length > 120) throw new Error('Nome do grupo deve conter de 1 a 120 caracteres.');
+  return value;
+}
+
+function moveEntry(character, listName, entryId, { groupId, beforeId } = {}) {
+  const list = character[listName];
+  const index = list.findIndex(e => e.id === entryId);
+  if (index === -1) throw new Error('Registro inexistente.');
+  if (beforeId === entryId) return list[index];
+
+  const [entry] = list.splice(index, 1);
+  if (listName === 'powers' && groupId !== undefined) {
+    if (groupId) {
+      if (!(character.powerGroups || []).some(g => g.id === groupId)) {
+        list.splice(index, 0, entry);
+        throw new Error('Grupo de poderes inválido.');
+      }
+      entry.groupId = groupId;
+    } else {
+      delete entry.groupId;
+    }
+  }
+
+  if (beforeId) {
+    const targetIndex = list.findIndex(e => e.id === beforeId);
+    if (targetIndex === -1) {
+      list.splice(index, 0, entry);
+      throw new Error('Posição de destino inválida.');
+    }
+    list.splice(targetIndex, 0, entry);
+  } else if (listName === 'powers') {
+    const targetGroup = entry.groupId || null;
+    let lastGroupIndex = -1;
+    for (let i = 0; i < list.length; i++) {
+      if ((list[i].groupId || null) === targetGroup) lastGroupIndex = i;
+    }
+    if (lastGroupIndex >= 0) list.splice(lastGroupIndex + 1, 0, entry);
+    else list.push(entry);
+  } else {
+    list.push(entry);
+  }
+
+  character.meta.updatedAt = new Date().toISOString();
+  return entry;
+}
+
+function createPowerGroup(character, { id, title } = {}) {
+  character.powerGroups ||= [];
+  const group = {
+    id: id || uid('pgroup'),
+    title: validateGroupTitle(title),
+    collapsed: false
+  };
+  character.powerGroups.push(group);
+  character.meta.updatedAt = new Date().toISOString();
+  return group;
+}
+
+function renamePowerGroup(character, id, title) {
+  const group = (character.powerGroups || []).find(g => g.id === id);
+  if (!group) throw new Error('Grupo de poderes inexistente.');
+  group.title = validateGroupTitle(title);
+  character.meta.updatedAt = new Date().toISOString();
+  return group;
+}
+
+function togglePowerGroup(character, id, collapsed) {
+  const group = (character.powerGroups || []).find(g => g.id === id);
+  if (!group) throw new Error('Grupo de poderes inexistente.');
+  group.collapsed = collapsed == null ? !group.collapsed : Boolean(collapsed);
+  character.meta.updatedAt = new Date().toISOString();
+  return group;
+}
+
+function deletePowerGroup(character, id) {
+  const groups = character.powerGroups || [];
+  const index = groups.findIndex(g => g.id === id);
+  if (index === -1) throw new Error('Grupo de poderes inexistente.');
+  groups.splice(index, 1);
+  for (const power of character.powers) {
+    if (power.groupId === id) delete power.groupId;
+  }
+  character.meta.updatedAt = new Date().toISOString();
+}
+
+function movePowerGroup(character, id, beforeId) {
+  const groups = character.powerGroups || [];
+  const index = groups.findIndex(g => g.id === id);
+  if (index === -1) throw new Error('Grupo de poderes inexistente.');
+  if (beforeId === id) return groups[index];
+  const [group] = groups.splice(index, 1);
+  if (beforeId) {
+    const targetIndex = groups.findIndex(g => g.id === beforeId);
+    if (targetIndex === -1) {
+      groups.splice(index, 0, group);
+      throw new Error('Grupo de destino inválido.');
+    }
+    groups.splice(targetIndex, 0, group);
+  } else {
+    groups.push(group);
+  }
+  character.meta.updatedAt = new Date().toISOString();
+  return group;
+}
+
 export {
   ATTRS, ATTR_LABELS, DEFAULT_RESOURCES,
   createDefault, createSkillState, createSaveState, get, set, uid,
   addResource, removeResource,
-  addEntry, updateEntry, removeEntry
+  addEntry, updateEntry, removeEntry, moveEntry,
+  createPowerGroup, renamePowerGroup, togglePowerGroup, deletePowerGroup, movePowerGroup
 };

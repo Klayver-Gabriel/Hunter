@@ -23,6 +23,22 @@ function setIndicator(status) {
   }[status];
 }
 async function boot() {
+  const inviteUrl = new URL(location.href), inviteToken = inviteUrl.searchParams.get('campaignInvite');
+  const shareToken = inviteUrl.searchParams.get('themeShare');
+  if (inviteToken && /^[A-Za-z0-9_-]{43}$/.test(inviteToken)) {
+    try {
+      sessionStorage.setItem('cheets:pending-campaign-invite', inviteToken);
+      inviteUrl.searchParams.delete('campaignInvite');
+      history.replaceState(null, '', inviteUrl.pathname + inviteUrl.search + inviteUrl.hash);
+    } catch { /* Keep the link in the address bar when session storage is unavailable. */ }
+  }
+  if (shareToken && /^[A-Za-z0-9_-]{16,64}$/.test(shareToken)) {
+    try {
+      sessionStorage.setItem('cheets:pending-theme-share', shareToken);
+      inviteUrl.searchParams.delete('themeShare');
+      history.replaceState(null, '', inviteUrl.pathname + inviteUrl.search + inviteUrl.hash);
+    } catch { /* Keep the link in the address bar when session storage is unavailable. */ }
+  }
   initTheme(createPreferences(() => localStorage));
   let account;
   try { account = await readRemoteSession(); }
@@ -62,17 +78,24 @@ async function boot() {
   store.subscribe(() => cloud.current(store.getDocument()));
   cloud.on('export', () => exportJSON(store.getDocument()));
   cloud.on('import', async file => {
-    session.replace(await importJSON(file)); ui.selectPage('guild-card');
+    session.replace(await importJSON(file));
+    ui.setActiveSheetId(store.getState().id);
+    ui.selectPage('guild-card');
   });
   cloud.on('new', () => {
     if (!confirm('Criar uma nova ficha? A ficha atual será preservada em backup.')) return false;
-    session.newSheet(); ui.selectPage('guild-card');
+    session.newSheet();
+    ui.setActiveSheetId(store.getState().id);
+    ui.selectPage('guild-card');
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') session.flush(); });
   showWorkspace('local');
+  let pendingShare;
+  try { pendingShare = sessionStorage.getItem('cheets:pending-theme-share'); sessionStorage.removeItem('cheets:pending-theme-share'); } catch { pendingShare = null; }
+  if (pendingShare) ui.openSharedThemePreview(pendingShare)?.catch(() => {});
 }
 boot().catch(() => {
-  for (const element of document.querySelectorAll('#app, #sheet-picker, .guild-nav, .skip-link, #save-indicator')) element.hidden = true;
+  for (const element of document.querySelectorAll('#app, #sheet-picker, .guild-nav, #guild-nav-toggle, .skip-link, #save-indicator')) element.hidden = true;
   document.getElementById('login-screen').hidden = false;
   document.documentElement.dataset.appState = 'error';
   document.getElementById('login-status').textContent = 'Não foi possível abrir o Cheets. Recarregue a página para tentar novamente.';

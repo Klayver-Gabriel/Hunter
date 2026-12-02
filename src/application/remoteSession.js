@@ -23,7 +23,8 @@ export function documentSignature(document) {
 /** Serialized remote writes; an uncertain request keeps its key and captured payload for retry. */
 export function createRemoteSession({ api, migrate, systems = [], onStatus = () => {}, delay = 700, newKey = () => crypto.randomUUID() }) {
   const store = createStore(emptyDocument());
-  store.setSystemProfiles(systems);
+  let availableSystems = [...systems], sheetSystemProfile = null;
+  store.setSystemProfiles(availableSystems);
   const currentDocument = () => store.getPersistentDocument?.() || store.getDocument();
   let entry = null, saved = documentSignature(currentDocument()), status = 'empty';
   let timer, running, pending, copyRequest, creationContext, deletionRequest, changing = false, disposed = false, paused = false;
@@ -71,6 +72,10 @@ export function createRemoteSession({ api, migrate, systems = [], onStatus = () 
   function activate(result, snapshot = result.document) {
     if (disposed || paused) throw Error('Sessão encerrada.');
     clearTimeout(timer); pending = null; entry = result;
+    sheetSystemProfile = result.systemProfile || null;
+    store.setSystemProfiles(sheetSystemProfile
+      ? [...availableSystems.filter(profile => profile.id !== sheetSystemProfile.id), sheetSystemProfile]
+      : availableSystems);
     store.replaceDocument(migrate(snapshot, { allowRuntimeErrors: true })); saved = documentSignature(currentDocument()); report(dirty() ? 'pending' : 'saved');
   }
   async function open(id) {
@@ -80,6 +85,34 @@ export function createRemoteSession({ api, migrate, systems = [], onStatus = () 
       const result = await api.get(id);
       if (dirty() || documentSignature(currentDocument()) !== before) throw Error('A ficha foi editada durante a abertura. Salve e tente novamente.');
       activate(result);
+    } finally { changing = false; schedulePending(); }
+  }
+  async function refreshOpen() {
+    if (!entry?.id) return { updated: false };
+    if (running || changing) return { busy: true };
+    if (dirty()) {
+      clearTimeout(timer); report('conflict');
+      return { conflict: true };
+    }
+    const id = entry.id, before = documentSignature(currentDocument());
+    changing = true;
+    try {
+      const result = await api.get(id);
+      if (entry?.id !== id) return { updated: false };
+      if (dirty() || documentSignature(currentDocument()) !== before) {
+        clearTimeout(timer); report('conflict');
+        return { conflict: true };
+      }
+      activate(result);
+      return { updated: true, entry };
+    } catch (error) {
+      if (error.status === 404 && entry?.id === id) {
+        clearTimeout(timer); entry = null; pending = null;
+        sheetSystemProfile = null; store.setSystemProfiles(availableSystems);
+        const blank = emptyDocument(); store.replaceDocument(blank); saved = documentSignature(currentDocument()); report('empty');
+        return { revoked: true };
+      }
+      report(errorStatus(error), error); throw error;
     } finally { changing = false; schedulePending(); }
   }
   function schedulePending() {
@@ -121,13 +154,21 @@ export function createRemoteSession({ api, migrate, systems = [], onStatus = () 
       const before = deletionRequest.before; deletionRequest = null;
       // Edits made during deletion stay as a new, unsaved document.
       entry = null; pending = null;
+      sheetSystemProfile = null; store.setSystemProfiles(availableSystems);
       if (documentSignature(currentDocument()) === before) { const blank = emptyDocument(); store.replaceDocument(blank); saved = documentSignature(currentDocument()); report('empty'); }
       else { saved = ''; report('pending'); }
     } catch (error) { report(errorStatus(error), error); throw error; }
     finally { changing = false; schedulePending(); }
   }
   return {
-    store, flush, open, create, remove, setSystems: profiles => store.setSystemProfiles(profiles), getSystems: () => store.getSystemProfiles(),
+    store, flush, open, refreshOpen, create, remove,
+    setSystems(profiles) {
+      availableSystems = [...profiles];
+      store.setSystemProfiles(sheetSystemProfile
+        ? [...availableSystems.filter(profile => profile.id !== sheetSystemProfile.id), sheetSystemProfile]
+        : availableSystems);
+    },
+    getSystems: () => store.getSystemProfiles(),
     hasPending: () => !disposed && (dirty() || Boolean(copyRequest) || Boolean(deletionRequest)), getEntry: () => entry, getStatus: () => status,
     saveCopy: async () => { const result = await create(currentDocument(), newKey(), { copy: true }); deletionRequest = null; return result; },
     retry: () => deletionRequest ? remove() : copyRequest ? create(copyRequest.document, copyRequest.key, { copy: creationContext.copy }) : flush(),
@@ -140,6 +181,10 @@ export function createRemoteSession({ api, migrate, systems = [], onStatus = () 
     restore(value) {
       if (value?.version !== 1 || typeof value.saved !== 'string' || (value.entry && (typeof value.entry.id !== 'string' || !Number.isSafeInteger(value.entry.revision) || value.entry.revision < 1))) throw Error('Rascunho de recuperação inválido.');
       const document = migrate(value.document, { allowRuntimeErrors: true });
+      sheetSystemProfile = value.entry?.systemProfile || null;
+      store.setSystemProfiles(sheetSystemProfile
+        ? [...availableSystems.filter(profile => profile.id !== sheetSystemProfile.id), sheetSystemProfile]
+        : availableSystems);
       clearTimeout(timer); store.replaceDocument(document);
       ({ entry, saved, pending, copyRequest, creationContext, deletionRequest } = structuredClone(value));
       paused = false; report(value.status === 'conflict' ? 'conflict' : dirty() || copyRequest || deletionRequest ? 'pending' : entry ? 'saved' : 'empty');

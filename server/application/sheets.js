@@ -27,16 +27,23 @@ export function createSheets({ repository, normalize, fingerprint, newId, system
       if (!await systemExists(owner, value.systemId)) throw new AppError(400, 'invalid_system', 'Escolha um sistema disponível na sua conta.');
       const result = await repository.create(owner, { ...value, id: newId(), key: key(input.key) });
       if (!result) throw conflict();
-      return result;
+      return { ...result, ownerId: owner, canEdit: true };
     },
     async update(owner, id, input) {
       const value = content(input.document);
-      if (!await systemExists(owner, value.systemId)) throw new AppError(400, 'invalid_system', 'Escolha um sistema disponível na sua conta.');
+      const current = await repository.get(owner, id);
+      if (!current || !current.canEdit) throw missing();
+      const validSystem = current.ownerId === owner
+        ? await systemExists(owner, value.systemId)
+        : await repository.sharedSystemExists?.(owner, id, value.systemId);
+      if (!validSystem) throw new AppError(400, 'invalid_system', 'Escolha o sistema vinculado à ficha ou disponível na sua conta.');
       const result = await repository.update(owner, id, { ...value, revision: revision(input.revision), mutation: key(input.mutation) });
       if (!result) { if (!await repository.get(owner, id)) throw missing(); throw conflict(); }
       return result;
     },
     async remove(owner, id, input) {
+      const current = await repository.get(owner, id);
+      if (!current || current.ownerId !== owner) throw missing();
       const result = await repository.remove(owner, id, revision(input.revision), key(input.mutation));
       if (!result) { if (!await repository.get(owner, id)) throw missing(); throw conflict(); }
     }

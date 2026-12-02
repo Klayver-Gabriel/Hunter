@@ -84,6 +84,12 @@ Na **Biblioteca da Guilda**, edite uma arma ou armadura e selecione uma foto. A 
 
 No cabeçalho da ficha, clique no retrato para abrir os controles de troca, remoção, largura, altura, zoom e posição do enquadramento. A foto e seus ajustes são salvos na ficha e incluídos no JSON exportado.
 
+## Visualização de registros
+
+Em **Registros**, alterne entre **Grade**, para localizar itens rapidamente, e **Lista**, para ler cada poder, magia ou anotação em uma linha com a descrição completa. A preferência é independente para cada aba e fica salva neste navegador; ela não altera o conteúdo da ficha.
+
+Use **Buscar registros** para filtrar por título, origem/tipo, nível, escola, data ou descrição. A busca ignora diferenças de acentuação e acompanha a aba ativa.
+
 ## Formato e recuperação
 
 O JSON exportado usa este envelope:
@@ -114,7 +120,7 @@ Chaves de `localStorage`:
 | `hunterscodex:sheet:v1` | Documento atual, gravado em uma única operação |
 | `hunterscodex:character:v1` | Ficha legada, preservada durante a migração |
 | `hunterscodex:sheet:backup` | Conteúdo anterior à última migração ou substituição |
-| `hunterscodex:preferences:v1` | Preferência de tema, excluída da exportação |
+| `hunterscodex:preferences:v1` | Preferência de tema e visualização das listas, excluída da exportação |
 
 O schema atual do personagem é 5. A importação aplica as migrações de documentos legados e preserva campos desconhecidos do personagem. Documentos sem aparência recebem a configuração padrão. A validação verifica a versão do schema, os identificadores e os valores de aparência.
 

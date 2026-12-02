@@ -2,6 +2,7 @@ import { ABILITIES } from '../domain/catalog.js';
 import { validateSystemProfile } from '../domain/gameSystems.js';
 import { uid } from '../domain/character.js';
 import { escapeHTML as h } from './html.js';
+import { createCampaignUI } from './campaignUI.js';
 
 const abilityOptions = selected => ABILITIES.map(ability => `<option value="${ability.key}" ${ability.key === selected ? 'selected' : ''}>${h(ability.label)}</option>`).join('');
 const PIX_KEY = '09590124356';
@@ -11,7 +12,7 @@ export function createSheetPickerUI(user) {
   root.innerHTML = `<div class="picker-shell">
     <aside class="picker-rail" aria-label="CHEETS">
       <a class="picker-brand" href="#picker-title" aria-label="CHEETS — suas fichas">
-        <img src="assets/icons/cheets-mark.svg" alt="">
+        <img class="picker-brand__mark" src="assets/icons/cheets-mark.svg" alt="">
         <span class="picker-brand__text"><strong>CHEETS</strong></span>
       </a>
       <span class="picker-rail__ornament" aria-hidden="true"></span>
@@ -24,6 +25,7 @@ export function createSheetPickerUI(user) {
       <section class="picker-sheets" aria-labelledby="picker-title"><div class="picker-section-title"><h1 id="picker-title">Suas fichas</h1><span aria-hidden="true"></span></div>
         <p class="picker-status" id="picker-status" role="status"></p><div class="picker-grid" id="picker-grid"></div>
       </section>
+      <div id="campaign-workspace"></div>
       <section class="system-library" id="system-library" hidden aria-labelledby="system-library-title">
         <header><div><span class="sheet-eyebrow">Biblioteca da conta</span><h2 id="system-library-title">Sistemas de jogo</h2></div><button class="btn" id="system-create">Criar sistema</button></header>
         <p>Perícias, cálculos, atributos, recursos e aparência compartilhados pelas fichas vinculadas.</p><div id="system-list"></div>
@@ -59,7 +61,9 @@ export function createSheetPickerUI(user) {
   const sheetSystemFeedback = root.querySelector('#sheet-system-feedback');
   const sheetSystemConfirm = root.querySelector('#sheet-system-confirm');
   const pixFeedback = root.querySelector('#picker-pix-feedback');
+  const campaignUI = createCampaignUI(root.querySelector('#campaign-workspace'), user);
   let entries = [], systems = [], handlers = new Map(), editing = null, busy = false;
+  let campaignData = { campaigns: [], links: [], requests: [] };
   let changingEntry = null;
   root.querySelector('#picker-account').textContent = user?.name || '';
 
@@ -103,6 +107,22 @@ export function createSheetPickerUI(user) {
       systemButton.append(systemIcon, systemName);
       systemButton.addEventListener('click', () => openSystemDialog(entry));
       visual.append(systemButton); card.append(visual, details); cards.append(card);
+      if (campaignData.campaigns.length) {
+        const campaignDetails = document.createElement('details'); campaignDetails.className = 'picker-card__campaigns';
+        const selected = campaignData.links.filter(link => link.sheetId === entry.id).length;
+        const summary = document.createElement('summary'); summary.textContent = `Campanhas · ${selected}`;
+        const options = document.createElement('div'); options.className = 'picker-card__campaign-options';
+        for (const campaign of campaignData.campaigns) {
+          const label = document.createElement('label');
+          const checkbox = document.createElement('input'); checkbox.type = 'checkbox';
+          checkbox.checked = campaignData.links.some(link => link.sheetId === entry.id && link.campaignId === campaign.id);
+          checkbox.setAttribute('aria-label', `${campaign.title} para ${entry.title || 'Sem título'}`);
+          checkbox.addEventListener('change', () => campaignUI.run('campaign-link-character', { campaignId: campaign.id, sheetId: entry.id, linked: checkbox.checked }));
+          const name = document.createElement('span'); name.textContent = campaign.title;
+          label.append(checkbox, name); options.append(label);
+        }
+        campaignDetails.append(summary, options); card.append(campaignDetails);
+      }
     }
   }
 
@@ -230,19 +250,25 @@ export function createSheetPickerUI(user) {
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 
   return {
-    on(action, handler) { handlers.set(action, handler); },
-    setData(nextEntries, nextSystems) {
+    on(action, handler) {
+      if (action.startsWith('campaign-')) campaignUI.on(action, handler);
+      else handlers.set(action, handler);
+    },
+    setData(nextEntries, nextSystems, nextCampaignData) {
       entries = nextEntries || []; systems = nextSystems || [];
+      campaignData = nextCampaignData || { campaigns: [], links: [], requests: [] };
       renderCards(); renderSystems();
+      campaignUI.setData(campaignData);
       const select = root.querySelector('#picker-system-select');
       if (select) select.replaceChildren(...systems.map(item => new Option(item.title, item.id)));
     },
+    campaignUI,
     systems: () => systems,
     feedback(message) { feedbackEl.textContent = message || ''; },
-    clear() { entries = []; systems = []; cards.replaceChildren(); systemList.replaceChildren(); status.textContent = ''; sheetSystemDialog.close(); dialog.close(); },
+    clear() { entries = []; systems = []; campaignData = { campaigns: [], links: [], requests: [] }; cards.replaceChildren(); systemList.replaceChildren(); campaignUI.setData(campaignData); campaignUI.closeRoom(); status.textContent = ''; sheetSystemDialog.close(); dialog.close(); },
     show() {
       document.getElementById('login-screen').hidden = true; root.hidden = false;
-      for (const element of document.querySelectorAll('#app, .guild-nav, .skip-link, #save-indicator')) element.hidden = true;
+      for (const element of document.querySelectorAll('#app, .guild-nav, #guild-nav-toggle, .skip-link, #save-indicator')) element.hidden = true;
       document.documentElement.dataset.appState = 'picker';
     },
     hide() { root.hidden = true; }

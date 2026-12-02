@@ -104,3 +104,22 @@ test('atualizações de personagem preservam aparência legada sem expor operaç
   assert.equal(session.saveAppearance, undefined);
   assert.equal(session.store.setAppearance, undefined);
 });
+
+test('migração valida grupos de poderes e limpa referências órfãs', () => {
+  const doc = createDefault();
+  doc.powerGroups = [{ id: 'g1', title: '  Combate  ', collapsed: 1 }];
+  doc.powers = [
+    { id: 'p1', title: 'Válido', groupId: 'g1' },
+    { id: 'p2', title: 'Órfão', groupId: 'inexistente' },
+    { id: 'p3', title: 'Sem grupo' }
+  ];
+  const migrated = migrateDocument(doc);
+  assert.deepEqual(migrated.character.powerGroups, [{ id: 'g1', title: 'Combate', collapsed: true }]);
+  assert.equal(migrated.character.powers[0].groupId, 'g1');
+  assert.equal(Object.hasOwn(migrated.character.powers[1], 'groupId'), false);
+  assert.equal(Object.hasOwn(migrated.character.powers[2], 'groupId'), false);
+
+  const duplicate = structuredClone(doc);
+  duplicate.powerGroups.push({ id: 'g1', title: 'Duplicado' });
+  assert.throws(() => migrateDocument(duplicate), /Identificador inválido ou duplicado/);
+});

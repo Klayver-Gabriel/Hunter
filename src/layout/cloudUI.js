@@ -44,19 +44,20 @@ export function createCloudUI({ enabled, user, unavailable = false }) {
   const selection = openDialog.querySelector('#cloud-sheets');
   const account = root.querySelector('#cloud-account');
   account.textContent = user ? `${user.name} · Fichas da sua conta` : unavailable ? 'Conexão com a conta indisponível.' : 'Modo local deste navegador';
-  let busy = false, privateLocked = false, currentStatus = user ? 'empty' : 'saved', hasEntry = false;
+  let busy = false, privateLocked = false, currentStatus = user ? 'empty' : 'saved', hasEntry = false, canDeleteEntry = false;
   const feedback = message => { find('.sheet-feedback').forEach(element => { element.textContent = message; }); };
   function update() {
     find('button').forEach(button => {
       const action = button.dataset.cloud;
       const requiresAccount = ['save', 'copy', 'open', 'refresh', 'migrate', 'delete'].includes(action);
       button.disabled = busy || (requiresAccount && (!user || currentStatus === 'expired' || privateLocked))
-        || (action === 'open' && !selection.value) || (action === 'delete' && !hasEntry)
+        || (action === 'open' && !selection.value) || (action === 'delete' && (!hasEntry || !canDeleteEntry))
         || (privateLocked && !['login', 'logout'].includes(action));
     });
     find('[data-cloud="login"]').forEach(button => { button.hidden = privateLocked ? false : user ? currentStatus !== 'expired' : !enabled || unavailable; });
     find('[data-cloud="home"]').forEach(button => { button.hidden = Boolean(user); });
-    find('[data-cloud="logout"], [data-cloud="delete"], [data-cloud="migrate"]').forEach(button => { button.hidden = !user || privateLocked; });
+    find('[data-cloud="logout"], [data-cloud="migrate"]').forEach(button => { button.hidden = !user || privateLocked; });
+    find('[data-cloud="delete"]').forEach(button => { button.hidden = !user || privateLocked || !canDeleteEntry; });
     find('[data-cloud="copy"]').forEach(button => { button.hidden = !user || !['conflict', 'error'].includes(currentStatus) || privateLocked; });
     selection.disabled = busy || !user || currentStatus === 'expired' || privateLocked;
     find('.sheet-account-hint').forEach(element => {
@@ -103,6 +104,7 @@ export function createCloudUI({ enabled, user, unavailable = false }) {
     feedback, selected: () => selection.value,
     current(document, entry = null) {
       hasEntry = Boolean(entry);
+      canDeleteEntry = Boolean(entry && (!entry.ownerId || entry.ownerId === user?.id));
       if (!privateLocked) root.querySelector('#sheet-current-title').textContent = document.character.info.name || 'Sem título';
       update();
     },

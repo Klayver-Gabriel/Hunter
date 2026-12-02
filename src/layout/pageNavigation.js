@@ -52,6 +52,7 @@ export function createPageNavigation({ remote = false } = {}) {
     document.getElementById(`page-${active}`).setAttribute('aria-label', title.textContent);
     document.getElementById('page-description').textContent = descriptions[active];
     document.documentElement.dataset.activePage = active;
+    window.dispatchEvent(new CustomEvent('sheet:page-change', { detail: { active } }));
   }
   function select(key, { focus = false, push = false } = {}) {
     if (push && key !== active) history.pushState(null, '', `#${key}`);
