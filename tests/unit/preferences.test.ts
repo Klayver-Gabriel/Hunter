@@ -1,9 +1,15 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPreferences, PREFERENCES_KEY } from '../../src/infrastructure/preferences.js';
+import { test } from 'vitest';
+import { createPreferences, PREFERENCES_KEY } from '../../packages/web/src/infrastructure/preferences.js';
+
 test('preferências validam tema e persistem separadamente', () => {
-  const values = new Map();
-  const p = createPreferences(() => ({ getItem: k => values.get(k), setItem: (k,v) => values.set(k,v) }));
+  const values = new Map<string, string>();
+  const p = createPreferences(() => ({
+    getItem: (k: string) => values.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      values.set(k, v);
+    }
+  }));
   assert.equal(p.load().value.theme, null);
   assert.deepEqual(p.load().value.recordViews, { powers: 'grid', spells: 'grid', journal: 'grid' });
   assert.equal(p.save('light').ok, true);
@@ -17,8 +23,11 @@ test('preferências validam tema e persistem separadamente', () => {
   values.set(PREFERENCES_KEY, '{broken');
   assert.equal(p.load().value.theme, null);
 });
+
 test('preferências reportam acesso negado sem impedir a aplicação', () => {
-  const p = createPreferences(() => { throw Error('denied'); });
+  const p = createPreferences(() => {
+    throw new Error('denied');
+  });
   assert.equal(p.load().ok, false);
   assert.equal(p.save('dark').ok, false);
   assert.equal(p.saveRecordView('powers', 'list').ok, false);

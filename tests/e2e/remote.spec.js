@@ -34,7 +34,6 @@ test('campaign invitation, approval, roster linking and shared read-only sheets 
     await expect(player.locator('#campaign-status')).toContainText('Pedido enviado');
 
     await page.locator('.picker-card__campaigns').first().scrollIntoViewIfNeeded();
-    await page.locator('[data-campaign-close]').click();
     await page.locator('#picker-refresh').click();
     await campaign.getByRole('button', { name: 'Abrir sala' }).click();
     await expect(page.locator('#campaign-requests')).toContainText('Conta B');

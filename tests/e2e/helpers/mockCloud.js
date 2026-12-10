@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createDefaultSystems } from '../../../src/domain/gameSystems.js';
+import { createDefaultSystems } from '@cheets/core';
 
 export function createMockCloudData() {
   return {
@@ -14,7 +14,8 @@ export async function mockCloud(page, sharedData = createMockCloudData(), initia
   let user = initialUser;
   const state = {
     ...data, sharedData: data, fail: null, writes: 0,
-    get user() { return user; }, set user(value) { user = value; }
+    get user() { return user; }, set user(value) { user = value; },
+    get systems() { return data.systems; }, set systems(value) { data.systems = value; }
   };
   await page.route('**/api/**', async route => {
     const request = route.request(), url = new URL(request.url()), method = request.method();

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createDefaultSystems } from '../../src/domain/gameSystems.js';
+import { createDefaultSystems } from '@cheets/core';
 import { mockCloud } from './helpers/mockCloud.js';
 import { openPage } from './helpers/navigation.js';
 import { openSheetDialog } from './helpers/sheets.js';
@@ -22,7 +22,7 @@ test('a seleção mostra nome e sistema e a ficha herda atualizações do sistem
   await page.locator('#picker-system-select').selectOption({ label: 'Mesa da Serra' });
   await page.locator('#picker-new').click();
   await expect(page.locator('#page-guild-card')).toBeVisible();
-  await expect(page.locator('#character-system-label')).toHaveText('Sistema · Mesa da Serra');
+  await expect(page.locator('#workspace-system-name')).toHaveText('Mesa da Serra');
   await page.locator('[data-field="info.name"]').fill('Lyra');
   await page.locator('[data-field="info.name"]').press('Enter');
   await openPage(page, 'dnd-rules');
@@ -46,7 +46,7 @@ test('a seleção mostra nome e sistema e a ficha herda atualizações do sistem
   await page.getByRole('button', { name: 'Salvar sistema' }).click();
   await expect(page.locator('#system-editor')).not.toBeVisible();
   await page.locator('.picker-card__open').click();
-  await expect(page.locator('#character-system-label')).toHaveText('Sistema · Mesa da Serra atualizada');
+  await expect(page.locator('#workspace-system-name')).toHaveText('Mesa da Serra atualizada');
   await openPage(page, 'dnd-rules');
   await expect(page.locator('[data-component-label="skill:acrobatics"]')).toHaveText('Acrobacia da Lyra');
   const row = page.locator('.skill-row').filter({ has: page.locator('[data-component-label="skill:acrobatics"]') });
@@ -91,7 +91,7 @@ test('a troca no card persiste só na ficha escolhida e o cancelamento não alte
   expect(cloud.records.get('2').document.character.systemId).toBe('dnd5e');
 
   await cardA.locator('.picker-card__open').click();
-  await expect(page.locator('#character-system-label')).toHaveText('Sistema · Tormenta20');
+  await expect(page.locator('#workspace-system-name')).toHaveText('Tormenta20');
   await page.reload();
   await expect(page.locator('#sheet-picker')).toBeVisible();
   await expect(page.locator('.picker-card').filter({ hasText: 'Ficha A' }).locator('.picker-card__system')).toContainText('Tormenta20');

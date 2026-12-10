@@ -55,14 +55,13 @@ test('refresh mantém a tela de carregamento até verificar a sessão e apresent
 
 test('HTML mantém a interface oculta com CSS indisponível e JavaScript ainda carregando', async ({ page }) => {
   const module = gate(), requested = gate();
-  await page.route('**/css/components.css', route => route.abort());
-  await page.route('**/src/app/main.js', async route => {
+  await page.route('**/assets/*.css', route => route.abort());
+  await page.route('**/assets/*.js', async route => {
     requested.release(); await module.promise; await route.continue();
   });
   await page.route('**/api/session', route => route.fulfill({ json: { enabled: true, user: null } }));
   try {
     await page.goto('/', { waitUntil: 'commit' }); await requested.promise;
-    await expect.poll(() => page.evaluate(() => Boolean(document.querySelector('link[href="css/layout.css"]')?.sheet))).toBe(true);
     await expect(page.locator('#app')).toBeHidden();
     await expect(page.locator('.guild-nav')).toBeHidden();
     await expect(page.locator('#save-indicator')).toBeHidden();

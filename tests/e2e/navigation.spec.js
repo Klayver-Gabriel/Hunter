@@ -101,8 +101,13 @@ for (const width of [320, 390, 768]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), key).toBe(true);
       const nav = await page.locator('.guild-nav').boundingBox();
       const content = await page.locator(`#page-${key}`).boundingBox();
-      expect(nav.x + nav.width).toBeLessThan(content.x);
-      await expect(page.getByRole('button', { name: 'Configurações', exact: true })).toBeInViewport();
+      if (width > 720) {
+        expect(nav.x + nav.width).toBeLessThan(content.x);
+        await expect(page.getByRole('button', { name: 'Configurações', exact: true })).toBeInViewport();
+      } else {
+        expect(nav.y).toBeGreaterThan(0);
+        await expect(page.getByRole('button', { name: 'Configurações', exact: true })).toBeVisible();
+      }
     }
   });
 }

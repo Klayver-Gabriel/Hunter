@@ -7,6 +7,7 @@ export async function openSheetDialog(page, kind) {
   await expect(page.locator(`#${kind}-sheet-dialog`)).toBeVisible();
 }
 export async function newSheet(page) {
+  await expect(page.locator('#sheet-picker, #app').first()).toBeVisible();
   if (await page.locator('#sheet-picker').isVisible()) {
     await page.locator('#picker-new').click();
     await expect(page.locator('#page-guild-card')).toBeVisible();

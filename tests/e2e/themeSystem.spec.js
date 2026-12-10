@@ -1,6 +1,5 @@
 import { test, expect } from './helpers/localFixture.js';
-import { createDefaultTheme } from '../../src/domain/themeSchema.js';
-import { buildThemeExportPayload } from '../../src/application/themeTransfer.js';
+import { buildThemeExportPayload, createDefaultTheme } from '@cheets/core';
 
 test('editor de temas aplica prévia em tempo real, suporta desfazer/cancelar, salva e preserva cálculos', async ({ page }) => {
   await page.goto('/');

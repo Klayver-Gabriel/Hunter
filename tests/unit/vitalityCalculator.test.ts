@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { createDefault } from '../../src/domain/character.js';
-import { hitDieSides, maxHpBreakdown } from '../../src/auto_calc_engine/vitalityCalculator.js';
+import { test } from 'vitest';
+import { createDefault, hitDieSides, maxHpBreakdown } from '@cheets/core';
 
 test('default hit point breakdown includes legacy details and default configuration state', () => {
   const character = createDefault();
-
   const result = maxHpBreakdown(character);
 
   assert.equal(result.total, 10);
@@ -36,7 +34,7 @@ test('invalid configured hit point calculation reports its error', () => {
 
   assert.equal(result.total, null);
   assert.equal(result.errors.length, 1);
-  assert.match(result.errors[0], /zero/i);
+  assert.match(result.errors[0]!, /zero/i);
   assert.equal(result.configured, true);
 });
 

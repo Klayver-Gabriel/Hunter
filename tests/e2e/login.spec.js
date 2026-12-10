@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openPage } from './helpers/navigation.js';
-import { createDefaultSystems } from '../../src/domain/gameSystems.js';
+import { createDefaultSystems } from '@cheets/core';
 
 async function mockSession(page, initial = null) {
   const state = { user: initial };
