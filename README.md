@@ -1,6 +1,6 @@
 # Cheets
 
-Ficha de personagem em JavaScript com cálculos locais, importação/exportação JSON e editor de aparência. O modo local utiliza arquivos estáticos. O modo remoto utiliza login Google, API na mesma origem e PostgreSQL.
+Plataforma generalista de fichas de personagem de RPG construída em **TypeScript estrito**, com frontend **React + Vite** (`@cheets/web`), núcleo puro de domínio e motor de cálculos (`@cheets/core`), backend HTTP modular em **NestJS** (`@cheets/backend`), **PostgreSQL**, e arquitetura desacoplada para **workers assíncronos**, **filas (BullMQ/Redis)** e **armazenamento de objetos S3/MinIO**. Consulte [docs/architecture.md](docs/architecture.md) para os detalhes arquiteturais e ADRs.
 
 Na tela inicial, selecione **Entrar com Google** para acessar as fichas da conta ou **Usar armazenamento local** para abrir as fichas deste navegador. O login Google utiliza redirecionamento na mesma janela e retorna à tela principal.
 
@@ -45,12 +45,21 @@ Use Node.js 24 e npm:
 
 ```sh
 npm ci
-npm run dev
+npm run build --workspace=@cheets/core
+npm run dev        # Frontend React + Vite (porta 5173, proxy /api e /auth)
+npm run dev:api    # Backend NestJS HTTP (porta 4173)
+npm run dev:worker # Processo separado do Worker (BullMQ/Redis + S3/MinIO)
 ```
 
-Abra `http://127.0.0.1:4173`. A porta pode ser alterada com `PORT=8080 npm run dev`. Sirva os módulos ES por HTTP.
+Para executar a versão compilada completa (API + frontend estático + worker):
 
-Para hospedar o modo local, publique `index.html`, `manifest.json`, `src/`, `css/` e `assets/` no mesmo diretório. Configure o servidor para servir `.js` como JavaScript e retornar 404 em `/api/session`. As preferências e as fichas locais pertencem à origem do navegador: exporte o JSON antes de mudar domínio ou porta. Para autenticação e salvamento remoto, configure o ambiente, aplique a migração e execute `npm start`, conforme o [guia de configuração](docs/remote-sheets.md).
+```sh
+npm run build
+npm start          # Inicia a API HTTP NestJS (packages/backend/dist/main.js)
+npm run start:worker # Inicia o Worker separado (packages/backend/dist/worker.main.js)
+```
+
+Para hospedar apenas o modo local, publique o diretório `packages/web/dist/` gerado por `npm run build` e configure o servidor para retornar `404` em `/api/session`. Para autenticação, campanhas, temas compartilhados e persistência remota, consulte o [guia de configuração](docs/remote-sheets.md).
 
 ## Verificações
 
@@ -60,7 +69,7 @@ npx playwright install chromium
 npm run test:all
 ```
 
-`npm run test:all` executa lint, testes unitários, integração remota e E2E. Os testes de integração PostgreSQL são ignorados quando `TEST_DATABASE_URL` não está configurada; para executá-los, configure uma URL para um banco local de teste cujo nome termine em `_test`. Em Linux sem dependências gráficas, use `npx playwright install --with-deps chromium`. O Playwright inicia um servidor estático na porta `4174` e guarda traces das falhas em `test-results/`. A porta de teste pode ser alterada com `E2E_PORT`. O CI executa as mesmas verificações em pushes para `dev`/`main` e em pull requests.
+`npm run test:all` executa lint, verificação de tipos (`typecheck`), testes unitários e de arquitetura/async (Vitest), integração remota (Vitest), build completo dos workspaces e testes E2E (Playwright). Os testes de integração PostgreSQL são ignorados quando `TEST_DATABASE_URL` não está configurada; os testes de integração in-memory (HTTP NestJS + fila + worker + armazenamento) executam sempre. O Playwright inicia o servidor de preview do frontend compilado na porta `4174` (configurável por `E2E_PORT`) e guarda traces das falhas em `test-results/`.
 
 ## Configuração de componentes
 

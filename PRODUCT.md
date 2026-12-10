@@ -4,11 +4,6 @@
 
 ## Platform
 
-web
-
-## Stack
-
-JavaScript with static HTML and CSS; local and remote application modes.
 
 ## Users
 
