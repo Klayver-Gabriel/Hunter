@@ -1,0 +1,132 @@
+:root {
+  color-scheme: dark;
+
+  /* Core surfaces */
+  --void: #101722;
+  --void-deep: #0b121b;
+  --iron-panel: #151f2b;
+  --iron-panel-lt: #1c2937;
+  --iron-line: #34485a;
+  --iron-line-lt: #567186;
+
+  /* Text and accents */
+  --parchment: #e7edf0;
+  --parchment-dim: #bbc8d0;
+  --parchment-faint: #9aabb6;
+  --guild-gold: #c7a05a;
+  --guild-gold-br: #f0ce82;
+  --guild-gold-dim: #977a48;
+  --on-gold: #111a24;
+  --accent-cyan: #6cb7c5;
+  --accent-cyan-dim: #4a8999;
+  --surface-recessed: #101923;
+  --surface-hover: #263b4a;
+  --state-success-bg: color-mix(in srgb, var(--moss) 18%, var(--iron-panel));
+  --state-error-bg: color-mix(in srgb, var(--blood) 18%, var(--iron-panel));
+  --overlay-backdrop: rgb(4 9 16 / 78%);
+  --ember: var(--guild-gold);
+  --ember-bright: var(--guild-gold-br);
+  --ember-dim: var(--guild-gold-dim);
+
+  /* Semantic states */
+  --blood: #863e47;
+  --blood-bright: #f09aa0;
+  --moss: #356c61;
+  --moss-bright: #82c1a0;
+  --arcane: #4c6780;
+  --arcane-bright: #a1c0d0;
+  --sanity: #786b96;
+  --corruption: #71455f;
+  --rank-low: #c7a05a;
+  --rank-high: #a8b9c9;
+  --rank-master: #f0ce82;
+  --rank-mhunter: #df8d72;
+
+  /* Type */
+  --font-display: "Alegreya", Georgia, serif;
+  --font-body: "Source Sans 3", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --text-xs: .76rem;
+  --text-sm: .9rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --text-3xl: 2.6rem;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --line-height-tight: 1.2;
+  --line-height-body: 1.5;
+
+  /* Spacing, shape and control geometry */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --control-height: 42px;
+
+  /* Borders and elevation */
+  --border-thin: 1px solid var(--iron-line);
+  --border-subtle: 1px solid color-mix(in srgb, var(--iron-line) 76%, transparent);
+  --border-gold: 1px solid var(--guild-gold-dim);
+  --shadow-panel: 0 10px 28px rgb(0 0 0 / 20%);
+  --shadow-inset: inset 0 1px rgb(255 255 255 / 4%);
+  --shadow-lift: 0 18px 44px rgb(0 0 0 / 34%);
+  --shadow-focus: 0 0 0 3px color-mix(in srgb, var(--accent-cyan) 38%, transparent);
+  --shadow-nav: 0 8px 24px rgb(0 0 0 / 26%);
+  --rivet: var(--iron-line-lt);
+  --transition-fast: 140ms ease;
+  --transition-base: 200ms ease;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --void: #edf1f3;
+  --void-deep: #dfe8eb;
+  --iron-panel: #fafbf8;
+  --iron-panel-lt: #e7eef0;
+  --iron-line: #afc0c6;
+  --iron-line-lt: #889fa8;
+  --parchment: #203540;
+  --parchment-dim: #425b67;
+  --parchment-faint: #5c727b;
+  --guild-gold: #78591f;
+  --guild-gold-br: #674f1e;
+  --guild-gold-dim: #927840;
+  --on-gold: #fffdf6;
+  --accent-cyan: #226f7b;
+  --accent-cyan-dim: #3f7882;
+  --surface-recessed: #e2eaec;
+  --surface-hover: #d9e5e9;
+  --state-success-bg: #e4f0ea;
+  --state-error-bg: #f6e7e8;
+  --overlay-backdrop: rgb(12 22 30 / 58%);
+  --blood: #863e47;
+  --blood-bright: #963742;
+  --moss: #356c61;
+  --moss-bright: #39715b;
+  --arcane: #4c6780;
+  --arcane-bright: #426d7b;
+  --sanity: #66577f;
+  --corruption: #71455f;
+  --rank-low: #78591f;
+  --rank-high: #526d83;
+  --rank-master: #674f1e;
+  --rank-mhunter: #963742;
+  --shadow-panel: 0 8px 24px rgb(27 42 64 / 9%);
+  --shadow-inset: inset 0 1px rgb(255 255 255 / 62%);
+  --shadow-lift: 0 14px 34px rgb(27 42 64 / 16%);
+  --shadow-focus: 0 0 0 3px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
+  --shadow-nav: 0 8px 24px rgb(27 42 64 / 12%);
+}

@@ -1,8 +1,9 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/localFixture.js';
 import { openPage } from './helpers/navigation.js';
+import { exportFile, importFile } from './helpers/sheets.js';
 
 async function importSheet(page, document, name = 'sheet.json') {
-  await page.locator('#file-import').setInputFiles({
+  await importFile(page, {
     name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(document))
   });
 }
@@ -10,9 +11,7 @@ async function savedDocument(page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem('hunterscodex:sheet:v1')));
 }
 async function exportSheet(page) {
-  const downloadEvent = page.waitForEvent('download');
-  await page.locator('#btn-export').click();
-  const stream = await (await downloadEvent).createReadStream();
+  const stream = await (await exportFile(page)).createReadStream();
   const chunks = []; for await (const chunk of stream) chunks.push(chunk);
   return JSON.parse(Buffer.concat(chunks).toString());
 }
@@ -146,7 +145,7 @@ test('recursos e registros continuam editáveis e persistidos', async ({ page })
   await page.locator('#component-editor [name="name"]').fill('Foco'); await page.locator('#component-save').click();
   await resource.locator('[data-res-current]').fill('6'); await resource.locator('[data-res-current]').press('Tab');
   await openPage(page, 'records');
-  await page.locator('[data-add="powers"]').click();
+  await page.locator('#record-add').click();
   await page.locator('#modal-title-input').fill('Postura defensiva');
   await page.locator('#mf-description').fill('Reduz o dano recebido.');
   await page.locator('#modal-save').click();
@@ -156,6 +155,72 @@ test('recursos e registros continuam editáveis e persistidos', async ({ page })
   await expect(page.locator('.resource--custom [data-res-name]')).toHaveText('Foco');
   await expect(page.locator('.resource--custom [data-res-current]')).toHaveValue('6');
   await expect(page.locator('#tab-powers .entry-card__title')).toHaveText('Postura defensiva');
+});
+
+test('visualização de registros é independente por aba e lista mostra a descrição completa', async ({ page }) => {
+  await page.goto('/');
+  await openPage(page, 'records');
+  const longDescription = 'Ao adotar uma postura defensiva, reduza o dano recebido em 2 pontos até o início do seu próximo turno. '.repeat(8);
+  await page.locator('#record-add').click();
+  await page.locator('#modal-title-input').fill('Postura defensiva');
+  await page.locator('#mf-description').fill(longDescription);
+  await page.locator('#modal-save').click();
+  await page.locator('#record-add').click();
+  await page.locator('#modal-title-input').fill('Passo silencioso');
+  await page.locator('#mf-description').fill('Seus movimentos ficam mais discretos.');
+  await page.locator('#modal-save').click();
+
+  await page.getByRole('button', { name: 'Mostrar em lista' }).click();
+  await expect(page.locator('#tab-powers')).toHaveAttribute('data-view-mode', 'list');
+  const entries = page.locator('#tab-powers .entry-card[data-entry-id]');
+  const first = await entries.nth(0).boundingBox();
+  const second = await entries.nth(1).boundingBox();
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+  const excerpt = entries.nth(0).locator('.entry-card__excerpt');
+  await expect(excerpt).toHaveText(longDescription);
+  expect(await excerpt.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+
+  await page.locator('#tab-btn-journal').click();
+  await expect(page.locator('#tab-journal')).toHaveAttribute('data-view-mode', 'grid');
+  await expect(page.getByRole('button', { name: 'Mostrar em grade' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Mostrar em lista' }).click();
+  await page.locator('#tab-btn-powers').click();
+  await expect(page.locator('#tab-powers')).toHaveAttribute('data-view-mode', 'list');
+
+  await page.reload();
+  await openPage(page, 'records');
+  await expect(page.locator('#tab-powers')).toHaveAttribute('data-view-mode', 'list');
+  await page.locator('#tab-btn-journal').click();
+  await expect(page.locator('#tab-journal')).toHaveAttribute('data-view-mode', 'list');
+});
+
+test('busca filtra registros por título e metadados sem diferenciar acentos', async ({ page }) => {
+  await page.goto('/');
+  await openPage(page, 'records');
+
+  await page.locator('#record-add').click();
+  await page.locator('#modal-title-input').fill('Ímpeto do caçador');
+  await page.locator('#mf-source').fill('Talento de combate');
+  await page.locator('#mf-description').fill('Avance com velocidade.');
+  await page.locator('#modal-save').click();
+  await page.locator('#record-add').click();
+  await page.locator('#modal-title-input').fill('Escudo firme');
+  await page.locator('#mf-source').fill('Proteção');
+  await page.locator('#mf-description').fill('Reduza o dano recebido.');
+  await page.locator('#modal-save').click();
+
+  await page.locator('#record-search').fill('impeto');
+  await expect(page.locator('#tab-powers .entry-card[data-entry-id]')).toHaveCount(1);
+  await expect(page.locator('#tab-powers .entry-card__title')).toHaveText('Ímpeto do caçador');
+  await expect(page.locator('#record-search-status')).toHaveText('1 resultado em Poderes.');
+
+  await page.locator('#record-search').fill('protecao');
+  await expect(page.locator('#tab-powers .entry-card[data-entry-id]')).toHaveCount(1);
+  await expect(page.locator('#tab-powers .entry-card__title')).toHaveText('Escudo firme');
+
+  await page.locator('#tab-btn-journal').click();
+  await expect(page.locator('#tab-journal .entry-card[data-entry-id]')).toHaveCount(0);
+  await expect(page.locator('#record-search-status')).toHaveText('0 resultados em Diário.');
 });
 
 test('corrupção preserva o original sem iniciar uma ficha padrão', async ({ page }) => {
@@ -193,7 +258,7 @@ test('recuperação aceita cópia válida e mantém backup do original', async (
   await page.evaluate(() => localStorage.setItem('hunterscodex:sheet:v1', '{broken'));
   await page.reload(); await expect(page.getByRole('button', { name: 'Importar ficha recuperada' })).toBeVisible();
   await page.locator('#recovery-file').setInputFiles({ name: 'recovered.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(valid)) });
-  await expect(page.locator('#btn-export')).toBeVisible();
+  await expect(page.locator('.guild-nav__link[href="#sheets"]')).toBeVisible();
   await expect(page.locator('[data-res-max="hp"]')).toHaveValue('10');
   expect(await page.evaluate(() => localStorage.getItem('hunterscodex:sheet:backup'))).toBe('{broken');
 });

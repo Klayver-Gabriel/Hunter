@@ -1,13 +1,31 @@
 {
   "name": "hunters-codex",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "test": "node --test tests/unit/*.test.js",
-    "dev": "node scripts/serve.js",
+    "dev": "npm run dev --workspace=@cheets/web",
+    "dev:api": "npm run dev --workspace=@cheets/backend",
+    "dev:worker": "npm run dev:worker --workspace=@cheets/backend",
+    "build": "npm run build --workspace=@cheets/core && npm run build --workspace=@cheets/backend && npm run build --workspace=@cheets/web",
+    "typecheck": "npm run typecheck --workspace=@cheets/core && npm run typecheck --workspace=@cheets/backend && npm run typecheck --workspace=@cheets/web",
+    "lint": "eslint .",
+    "test": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
     "test:e2e": "playwright test",
-    "lint": "eslint ."
+    "test:all": "npm run lint && npm run typecheck && npm test && npm run test:integration && npm run build && npm run test:e2e",
+    "start": "node --env-file-if-exists=.env packages/backend/dist/main.js",
+    "start:worker": "node --env-file-if-exists=.env packages/backend/dist/worker.main.js",
+    "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
+    "db:cleanup": "tsx --env-file-if-exists=.env scripts/cleanup.ts",
+    "docker:setup": "tsx scripts/setup-docker.ts",
+    "docker:up": "tsx scripts/docker-up.ts",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f app worker migrate",
+    "test:docker": "tsx scripts/test-docker.ts"
   },
   "engines": {
     "node": ">=22"
@@ -15,7 +33,13 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.63.0",
+    "@types/node": "^24.0.0",
     "eslint": "^10.10.0",
-    "globals": "^17.12.0"
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.12.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
   }
 }
