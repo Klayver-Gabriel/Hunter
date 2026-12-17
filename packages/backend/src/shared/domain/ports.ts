@@ -20,6 +20,7 @@ export const SHEET_REPOSITORY_PORT = Symbol('SHEET_REPOSITORY_PORT');
 export const SYSTEM_REPOSITORY_PORT = Symbol('SYSTEM_REPOSITORY_PORT');
 export const CAMPAIGN_REPOSITORY_PORT = Symbol('CAMPAIGN_REPOSITORY_PORT');
 export const THEME_REPOSITORY_PORT = Symbol('THEME_REPOSITORY_PORT');
+export const SHEET_SHARE_REPOSITORY_PORT = Symbol('SHEET_SHARE_REPOSITORY_PORT');
 
 export interface StructuredLogContext {
   correlationId?: string;
@@ -105,6 +106,7 @@ export interface EventBusPort {
   start(): Promise<void>;
   subscribe(userId: string, response: ServerResponse): () => void;
   publishSheet(sheetId: string, revision: number, type?: string): Promise<void>;
+  publishUser?(userId: string, type: string, id: string, revision?: number): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -185,8 +187,128 @@ export interface UpdateSheetRepoInput {
   mutation: string;
 }
 
+export interface SharedSheetSummaryRecord extends SheetSummaryRecord {
+  ownerName: string;
+  campaignId: string;
+  campaignTitle: string;
+  permission: SheetSharePermission;
+  canEdit: boolean;
+}
+
+export type SheetSharePermission = 'view' | 'edit';
+
+export interface SheetCampaignShareRecord {
+  id: string;
+  sheetId: string;
+  campaignId: string;
+  campaignTitle: string;
+  targetUserId: string;
+  targetUserName: string;
+  permission: SheetSharePermission;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SheetShareLinkRecord {
+  id: string;
+  sheetId: string;
+  permission: SheetSharePermission;
+  label: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShareableCampaignOption {
+  id: string;
+  title: string;
+  members: Array<{ id: string; name: string; role: 'master' | 'member' }>;
+}
+
+export interface SheetSharesOverview {
+  sheetId: string;
+  campaignShares: SheetCampaignShareRecord[];
+  links: SheetShareLinkRecord[];
+  campaigns: ShareableCampaignOption[];
+}
+
+export type SharedSheetLinkLookupResult =
+  | { status: 'not_found' }
+  | { status: 'revoked' }
+  | { status: 'expired' }
+  | {
+      status: 'active';
+      permission: SheetSharePermission;
+      label: string;
+      expiresAt: string | null;
+      sheet: {
+        id: string;
+        title: string;
+        schemaVersion: number;
+        revision: number;
+        systemId: string;
+        createdAt: string;
+        updatedAt: string;
+        document: SheetDocument;
+        fingerprint: string;
+        systemProfile: SystemProfile | null;
+        canEdit: boolean;
+        accessMode: 'link';
+      };
+    };
+
+export interface SheetShareRepositoryPort {
+  getOverview(ownerId: string, sheetId: string): Promise<SheetSharesOverview | null>;
+  upsertCampaignShare(
+    ownerId: string,
+    input: {
+      id: string;
+      sheetId: string;
+      campaignId: string;
+      targetUserId: string;
+      permission: SheetSharePermission;
+    }
+  ): Promise<SheetCampaignShareRecord | null>;
+  revokeCampaignShare(
+    ownerId: string,
+    sheetId: string,
+    shareId: string
+  ): Promise<{ targetUserId: string } | null>;
+  createLink(
+    ownerId: string,
+    input: {
+      id: string;
+      sheetId: string;
+      tokenHash: string;
+      permission: SheetSharePermission;
+      label: string;
+      expiresAt: string | null;
+    }
+  ): Promise<SheetShareLinkRecord | 'limit' | null>;
+  updateLink(
+    ownerId: string,
+    sheetId: string,
+    linkId: string,
+    patch: { permission?: SheetSharePermission; label?: string }
+  ): Promise<SheetShareLinkRecord | null>;
+  revokeLink(ownerId: string, sheetId: string, linkId: string): Promise<boolean>;
+  resolveLink(tokenHash: string): Promise<SharedSheetLinkLookupResult>;
+  resolveLinkPortrait(
+    tokenHash: string
+  ): Promise<{ status: 'active'; permission: SheetSharePermission; photo: string | null } | { status: 'not_found' | 'revoked' | 'expired' }>;
+  updateByLink(
+    tokenHash: string,
+    input: UpdateSheetRepoInput
+  ): Promise<
+    | { status: 'updated'; sheet: Extract<SharedSheetLinkLookupResult, { status: 'active' }>['sheet'] }
+    | { status: 'conflict' | 'forbidden' | 'not_found' | 'revoked' | 'expired' | 'invalid_system' }
+  >;
+}
+
 export interface SheetRepositoryPort {
   list(owner: string): Promise<SheetSummaryRecord[]>;
+  listShared?(userId: string): Promise<SharedSheetSummaryRecord[]>;
   get(owner: string, id: string): Promise<SheetRecord | undefined>;
   portrait(owner: string, id: string): Promise<string | null>;
   create(owner: string, input: CreateSheetRepoInput): Promise<SheetRecord | undefined>;

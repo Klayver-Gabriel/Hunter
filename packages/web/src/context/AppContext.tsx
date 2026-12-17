@@ -47,11 +47,14 @@ import { createLoginRecovery } from '../infrastructure/loginRecovery.js';
 import { exportJSON, importJSON } from '../infrastructure/jsonFiles.js';
 import { importKey, localCandidates, type LocalSheetCandidate } from '../infrastructure/localImport.js';
 import {
+  ApiError,
   createRemoteApi,
+  fetchSharedSheetByToken,
   readRemoteSession,
   type CampaignListResponse,
   type RemoteApiClient,
   type RemoteSessionInfo,
+  type SharedSheetListItem,
   type SheetListItem
 } from '../infrastructure/remoteApi.js';
 import { applyThemeToDocument } from '../infrastructure/themeRenderer.js';
@@ -142,9 +145,12 @@ export interface AppContextValue {
   cloudFeedback: string;
   pickerFeedback: string;
   remoteSheets: SheetListItem[];
+  sharedSheets: SharedSheetListItem[];
   remoteSystems: SystemProfile[];
   remoteCampaigns: CampaignListResponse;
   currentRemoteEntry: RemoteSheetEntry | null;
+  isSheetOwner: boolean;
+  shareAccessNote: string;
   recovery: RecoveryState | null;
 
   store: SheetStore;
@@ -160,6 +166,7 @@ export interface AppContextValue {
   componentEditor: ComponentEditorState | null;
   nameEditorOpen: boolean;
   skillTemplateOpen: boolean;
+  sheetShareOpen: boolean;
   portraitEditorOpen: boolean;
   rulesDialog: RulesDialogConfig | null;
   themeEditorOpen: { open: boolean; initialTab?: string };
@@ -183,6 +190,7 @@ export interface AppContextValue {
   closeComponentEditor(): void;
   setNameEditorOpen(open: boolean): void;
   setSkillTemplateOpen(open: boolean): void;
+  setSheetShareOpen(open: boolean): void;
   setPortraitEditorOpen(open: boolean): void;
   openSpellDialog(entry: RecordEntry | null): void;
   openEffectDialog(effect: TemporalEffect | null): void;
@@ -306,6 +314,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cloudFeedback, setCloudFeedback] = useState('');
   const [pickerFeedback, setPickerFeedback] = useState('');
   const [remoteSheets, setRemoteSheets] = useState<SheetListItem[]>([]);
+  const [sharedSheets, setSharedSheets] = useState<SharedSheetListItem[]>([]);
   const [remoteSystems, setRemoteSystems] = useState<SystemProfile[]>([]);
   const [remoteCampaigns, setRemoteCampaigns] = useState<CampaignListResponse>({
     campaigns: [],
@@ -313,6 +322,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     requests: []
   });
   const [currentRemoteEntry, setCurrentRemoteEntry] = useState<RemoteSheetEntry | null>(null);
+  const [shareAccessNote, setShareAccessNote] = useState('');
+  const [sheetShareOpen, setSheetShareOpen] = useState(false);
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
 
   const [entryModal, setEntryModal] = useState<EntryModalConfig | null>(null);
@@ -440,8 +451,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setComponentEditor(null);
     setNameEditorOpen(false);
     setRemoteSheets([]);
+    setSharedSheets([]);
     setRemoteSystems([]);
     setRemoteCampaigns({ campaigns: [], links: [], requests: [] });
+    setSheetShareOpen(false);
     setRemoteLocked(true);
     setScreen('workspace');
     setActivePage('sheets');
@@ -451,15 +464,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const api = remoteApiRef.current;
     const session = remoteSessionRef.current;
     if (!api || !session) return [];
-    const [nextSystems, entries, campaignData] = await Promise.all([
+    const [nextSystems, entries, sharedEntries, campaignData] = await Promise.all([
       api.listSystems(),
       api.list(),
+      api.listSharedSheets().catch(() => []),
       api.listCampaigns().catch(() => ({ campaigns: [], links: [], requests: [] }))
     ]);
     setRemoteSystems(nextSystems);
     remoteSystemsRef.current = nextSystems;
     session.setSystems(nextSystems);
     setRemoteSheets(entries);
+    setSharedSheets(sharedEntries);
     setRemoteCampaigns(campaignData);
     return entries;
   }, []);
@@ -504,20 +519,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       let systemProfiles: SystemProfile[] = [];
       let initialSheets: SheetListItem[] = [];
+      let initialShared: SharedSheetListItem[] = [];
       let initialCampaigns: CampaignListResponse = { campaigns: [], links: [], requests: [] };
       try {
-        const [sysRes, sheetsRes, campRes] = await Promise.all([
+        const [sysRes, sheetsRes, sharedRes, campRes] = await Promise.all([
           api.listSystems(),
           api.list(),
+          api.listSharedSheets().catch(() => []),
           api.listCampaigns().catch(() => ({ campaigns: [], links: [], requests: [] }))
         ]);
         systemProfiles = sysRes;
         initialSheets = sheetsRes;
+        initialShared = sharedRes;
         initialCampaigns = campRes;
       } catch (error) {
         setPickerFeedback(error instanceof Error ? error.message : 'Falha ao carregar fichas.');
       }
       setRemoteSystems(systemProfiles);
+      setSharedSheets(initialShared);
       remoteSystemsRef.current = systemProfiles;
       setRemoteSheets(initialSheets);
       setRemoteCampaigns(initialCampaigns);
@@ -643,7 +662,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPickerFeedback(msg);
       }
 
-      if (recovered) {
+      let openedSharedLink = false;
+      try {
+        const pendingSheetShare = sessionStorage.getItem('cheets:pending-sheet-share');
+        if (pendingSheetShare) {
+          sessionStorage.removeItem('cheets:pending-sheet-share');
+          try {
+            const entry = await session.openSharedLink(pendingSheetShare);
+            setCurrentRemoteEntry(entry);
+            setReadOnly(!entry.canEdit);
+            setShareAccessNote(
+              entry.canEdit
+                ? 'Ficha compartilhada por link (edição liberada).'
+                : 'Ficha compartilhada por link (somente visualização).'
+            );
+            themeManager.setCurrentSheet(entry.id || session.store.getState().id);
+            openedSharedLink = true;
+          } catch (error) {
+            setPickerFeedback(
+              error instanceof Error
+                ? error.message
+                : 'Não foi possível abrir o link de compartilhamento.'
+            );
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+
+      if (recovered || openedSharedLink) {
         setScreen('workspace');
         setActivePage('guild-card');
       } else {
@@ -668,6 +715,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const url = new URL(window.location.href);
       const inviteToken = url.searchParams.get('campaignInvite');
       const shareToken = url.searchParams.get('themeShare');
+      const sheetShareToken = url.searchParams.get('sheetShare');
       if (inviteToken && /^[A-Za-z0-9_-]{43}$/.test(inviteToken)) {
         try {
           sessionStorage.setItem('cheets:pending-campaign-invite', inviteToken);
@@ -681,6 +729,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         try {
           sessionStorage.setItem('cheets:pending-theme-share', shareToken);
           url.searchParams.delete('themeShare');
+          window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        } catch {
+          /* ignore */
+        }
+      }
+      if (sheetShareToken !== null) {
+        try {
+          sessionStorage.setItem('cheets:pending-sheet-share', sheetShareToken);
+          url.searchParams.delete('sheetShare');
           window.history.replaceState(null, '', url.pathname + url.search + url.hash);
         } catch {
           /* ignore */
@@ -707,6 +764,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         clearEntryMode();
         await startRemoteWorkspace(acc);
         return;
+      }
+
+      let pendingGuestSheetShare: string | null;
+      try {
+        pendingGuestSheetShare = sessionStorage.getItem('cheets:pending-sheet-share');
+      } catch {
+        pendingGuestSheetShare = null;
+      }
+      if (pendingGuestSheetShare !== null) {
+        try {
+          const entry = await fetchSharedSheetByToken(pendingGuestSheetShare);
+          if (cancelled) return;
+          try {
+            sessionStorage.removeItem('cheets:pending-sheet-share');
+          } catch {
+            /* ignore */
+          }
+          const guestStore = createStore(migrateDocument(entry.document, { allowRuntimeErrors: true }));
+          if (entry.systemProfile) guestStore.setSystemProfiles([entry.systemProfile]);
+          setMode('remote');
+          setStore(guestStore);
+          setDoc(guestStore.getDocument());
+          setCurrentRemoteEntry(entry);
+          setReadOnly(true);
+          setShareAccessNote('Ficha compartilhada por link (somente visualização).');
+          setSaveStatus('saved');
+          setScreen('workspace');
+          setActivePage('guild-card');
+          return;
+        } catch (error) {
+          if (cancelled) return;
+          const apiErr = error instanceof ApiError ? error : null;
+          if (apiErr?.status === 401 || apiErr?.code === 'auth_required') {
+            setLoginError(false);
+            setLoginMessage(
+              apiErr.message || 'Faça login na sua conta para abrir e editar esta ficha compartilhada.'
+            );
+            setScreen('login');
+            return;
+          }
+          try {
+            sessionStorage.removeItem('cheets:pending-sheet-share');
+          } catch {
+            /* ignore */
+          }
+          setLoginError(true);
+          setLoginMessage(
+            error instanceof Error
+              ? error.message
+              : 'Link de compartilhamento inválido, expirado ou revogado.'
+          );
+          setScreen('login');
+          return;
+        }
       }
 
       if (!localModeSelected() || authParam || acc.unavailable) {
@@ -828,7 +939,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (remoteSessionRef.current) {
       await remoteSessionRef.current.flush();
       await refreshRemote();
+      setShareAccessNote('');
       setScreen('picker');
+    } else if (!accountRef.current.user) {
+      setShareAccessNote('');
+      setReadOnly(false);
+      setCurrentRemoteEntry(null);
+      setScreen('login');
     }
   }, [refreshRemote]);
 
@@ -839,7 +956,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await session.open(id);
       const entry = session.getEntry();
       setCurrentRemoteEntry(entry);
-      setReadOnly(!(entry?.canEdit ?? true));
+      const isReadOnly = !(entry?.canEdit ?? true);
+      setReadOnly(isReadOnly);
+      const isOwner = Boolean(entry?.ownerId && accountRef.current.user?.id === entry.ownerId);
+      setShareAccessNote(
+        isOwner
+          ? ''
+          : isReadOnly
+            ? 'Ficha compartilhada para consulta (somente visualização).'
+            : 'Ficha compartilhada com permissão de edição.'
+      );
       themeManager.setCurrentSheet(entry?.id || session.store.getState().id);
       setScreen('workspace');
       selectPage('guild-card', { focus: true, push: true });
@@ -1236,9 +1362,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     cloudFeedback,
     pickerFeedback,
     remoteSheets,
+    sharedSheets,
     remoteSystems,
     remoteCampaigns,
     currentRemoteEntry,
+    isSheetOwner: Boolean(
+      mode === 'remote' &&
+        account.user?.id &&
+        currentRemoteEntry?.ownerId &&
+        currentRemoteEntry.ownerId === account.user.id
+    ),
+    shareAccessNote,
     recovery,
 
     store,
@@ -1254,6 +1388,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     componentEditor,
     nameEditorOpen,
     skillTemplateOpen,
+    sheetShareOpen,
     portraitEditorOpen,
     rulesDialog,
     themeEditorOpen,
@@ -1286,6 +1421,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     closeComponentEditor: () => setComponentEditor(null),
     setNameEditorOpen,
     setSkillTemplateOpen,
+    setSheetShareOpen,
     setPortraitEditorOpen,
     openSpellDialog: entry => setRulesDialog({ kind: 'spell', entry }),
     openEffectDialog: effect => setRulesDialog({ kind: 'effect', effect }),

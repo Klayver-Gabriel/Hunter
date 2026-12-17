@@ -26,15 +26,15 @@ test('ficha padrão mantém os resultados conhecidos', () => {
   assert.equal(damageBreakdown(c, w).expression, '2d6');
 });
 
-test('proficiência, expertise, buffs e maestria são cumulativos', () => {
+test('treinamento, buffs e maestria são cumulativos', () => {
   const c = createDefault();
   const w = equippedWeapon(c)!;
   c.info.level = 5;
   c.attributes.des = 16;
-  c.dnd.skills.acrobatics = { proficient: true, expertise: true };
+  c.dnd.skills.acrobatics = { trainingStepId: 'expertise' };
   c.masteries[w.id]!.level = 8;
   c.buffs = [{ id: 'b1', title: 'B', skill: 'acrobatics', skillBonus: 1, attack: 2, damage: 3, hp: 4 }];
-  assert.equal(skillBreakdown(c, SKILLS.find(s => s.key === 'acrobatics')!).total, 12);
+  assert.equal(skillBreakdown(c, SKILLS.find(s => s.key === 'acrobatics')!).total, 10);
   assert.equal(attackBreakdown(c, w).total, 7);
   assert.equal(damageBreakdown(c, w).totalBonus, 8);
   assert.equal(maxHpBreakdown(c).total, 38);

@@ -559,7 +559,7 @@ describe.skipIf(!testDbUrl)('PostgreSQL full NestJS AppModule integration', () =
     isolated = new pg.Pool({ connectionString: testDbUrl!, max: 10, options: `-c search_path=${schema}` });
     assert.equal((await isolated.query('SELECT current_schema() AS schema')).rows[0].schema, schema);
 
-    for (const file of ['001_remote.sql', '002_systems.sql', '003_campaigns.sql', '004_themes.sql']) {
+    for (const file of ['001_remote.sql', '002_systems.sql', '003_campaigns.sql', '004_themes.sql', '005_sheet_sharing.sql']) {
       const sql = await readFile(new URL(`../../packages/backend/migrations/${file}`, import.meta.url), 'utf8');
       await isolated.query(sql);
     }

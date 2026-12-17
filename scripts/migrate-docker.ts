@@ -14,7 +14,7 @@ const db = new pg.Client({
 try {
   await db.connect();
   await db.query('SELECT pg_advisory_lock(184923117)');
-  for (const migration of ['001_remote.sql', '002_systems.sql', '003_campaigns.sql', '004_themes.sql']) {
+  for (const migration of ['001_remote.sql', '002_systems.sql', '003_campaigns.sql', '004_themes.sql', '005_sheet_sharing.sql']) {
     const sql = await readFile(
       new URL(`../packages/backend/migrations/${migration}`, import.meta.url),
       'utf8'

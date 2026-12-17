@@ -1,4 +1,4 @@
-import { createSkillTables } from '../character/skillTemplates.js';
+import { createSkillTables, defaultTrainingStepsForTemplate } from '../character/skillTemplates.js';
 
 /** Compatibility with documents saved before the full system selector was removed. */
 export function restoreDndProfile(raw: Record<string, unknown>): Record<string, unknown> {
@@ -40,13 +40,19 @@ export function restoreDndProfile(raw: Record<string, unknown>): Record<string, 
   if (raw.systemId === 'tormenta20') skillTables.activeId = 'tormenta20';
   const tormentaTemplate = skillTables.templates.tormenta20!;
   for (const craft of tormenta?.crafts || []) {
-    tormentaTemplate.push({ key: `t20_${craft.id}`, name: `Ofício (${craft.name})`, ability: 'int', bonus: 0 });
+    tormentaTemplate.push({
+      key: `t20_${craft.id}`,
+      name: `Ofício (${craft.name})`,
+      ability: 'int',
+      bonus: 0,
+      trainingSteps: defaultTrainingStepsForTemplate('tormenta20')
+    });
   }
-  const dnd = result.dnd as { skills: Record<string, { proficient: boolean; expertise: boolean }> };
+  const dnd = result.dnd as { skills: Record<string, { trainingStepId: string | null }> };
   for (const skill of tormentaTemplate) {
     const state = tormenta?.skills?.[skill.key.slice(4)];
     skill.bonus = state?.bonus ?? 0;
-    dnd.skills[skill.key] = { proficient: Boolean(state?.trained), expertise: false };
+    dnd.skills[skill.key] = { trainingStepId: state?.trained ? 'trained' : null };
   }
   return result;
 }

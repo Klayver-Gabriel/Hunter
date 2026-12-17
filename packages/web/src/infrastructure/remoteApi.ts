@@ -40,6 +40,48 @@ export interface SheetListItem {
   hasPortrait?: boolean;
 }
 
+export interface SharedSheetListItem extends SheetListItem {
+  ownerName: string;
+  campaignId: string;
+  campaignTitle: string;
+  permission: 'view' | 'edit';
+  canEdit: boolean;
+}
+
+export interface SheetCampaignShareItem {
+  id: string;
+  sheetId: string;
+  campaignId: string;
+  campaignTitle: string;
+  targetUserId: string;
+  targetUserName: string;
+  permission: 'view' | 'edit';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SheetShareLinkItem {
+  id: string;
+  sheetId: string;
+  permission: 'view' | 'edit';
+  label: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SheetSharesOverviewResponse {
+  sheetId: string;
+  campaignShares: SheetCampaignShareItem[];
+  links: SheetShareLinkItem[];
+  campaigns: Array<{
+    id: string;
+    title: string;
+    members: Array<{ id: string; name: string; role: 'master' | 'member' }>;
+  }>;
+}
+
 export interface CampaignSummary {
   id: string;
   title: string;
@@ -71,6 +113,23 @@ export interface CampaignRoomDetail extends CampaignSummary {
 
 export interface RemoteApiClient extends RemoteSheetApi, RemoteThemeApiPort {
   list(): Promise<SheetListItem[]>;
+  listSharedSheets(): Promise<SharedSheetListItem[]>;
+  getSheetShares(sheetId: string): Promise<SheetSharesOverviewResponse>;
+  upsertSheetShare(
+    sheetId: string,
+    input: { campaignId: string; targetUserId: string; permission: 'view' | 'edit' }
+  ): Promise<SheetCampaignShareItem>;
+  revokeSheetShare(sheetId: string, shareId: string): Promise<{ ok: true }>;
+  createSheetShareLink(
+    sheetId: string,
+    input: { permission: 'view' | 'edit'; label?: string; expiresAt?: string | null }
+  ): Promise<SheetShareLinkItem & { token: string }>;
+  updateSheetShareLink(
+    sheetId: string,
+    linkId: string,
+    input: { permission?: 'view' | 'edit'; label?: string }
+  ): Promise<SheetShareLinkItem>;
+  revokeSheetShareLink(sheetId: string, linkId: string): Promise<{ ok: true }>;
   listCampaigns(): Promise<CampaignListResponse>;
   getCampaign(id: string): Promise<CampaignRoomDetail>;
   createCampaign(input: { title: string }): Promise<CampaignSummary & { invite: string }>;
@@ -148,6 +207,39 @@ export function createRemoteApi({
 
   return {
     list: async () => (await request<{ sheets: SheetListItem[] }>('/api/sheets')).sheets,
+    listSharedSheets: async () =>
+      (await request<{ sheets: SharedSheetListItem[] }>('/api/sheets/shared')).sheets,
+    getSheetShares: sheetId =>
+      request<SheetSharesOverviewResponse>(`/api/sheets/${encodeURIComponent(sheetId)}/shares`),
+    upsertSheetShare: (sheetId, input) =>
+      request<SheetCampaignShareItem>(`/api/sheets/${encodeURIComponent(sheetId)}/shares`, 'PUT', input),
+    revokeSheetShare: (sheetId, shareId) =>
+      request<{ ok: true }>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/shares/${encodeURIComponent(shareId)}`,
+        'DELETE',
+        {}
+      ),
+    createSheetShareLink: (sheetId, input) =>
+      request<SheetShareLinkItem & { token: string }>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/share-links`,
+        'POST',
+        input
+      ),
+    updateSheetShareLink: (sheetId, linkId, input) =>
+      request<SheetShareLinkItem>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/share-links/${encodeURIComponent(linkId)}`,
+        'PATCH',
+        input
+      ),
+    revokeSheetShareLink: (sheetId, linkId) =>
+      request<{ ok: true }>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/share-links/${encodeURIComponent(linkId)}`,
+        'DELETE',
+        {}
+      ),
+    getByShareToken: token => request<RemoteSheetEntry>(`/api/shared-sheets/${encodeURIComponent(token)}`),
+    updateByShareToken: (token, input) =>
+      request<RemoteSheetEntry>(`/api/shared-sheets/${encodeURIComponent(token)}`, 'PUT', input),
     listCampaigns: () => request<CampaignListResponse>('/api/campaigns'),
     getCampaign: id => request<CampaignRoomDetail>(`/api/campaigns/${encodeURIComponent(id)}`),
     createCampaign: input => request<CampaignSummary & { invite: string }>('/api/campaigns', 'POST', input),
@@ -263,6 +355,28 @@ export async function fetchSharedTheme(
       response.status,
       data.error?.code,
       data.error?.message || 'Tema compartilhado não encontrado.'
+    );
+  }
+  return data;
+}
+
+export async function fetchSharedSheetByToken(
+  token: string,
+  fetcher: typeof fetch = fetch
+): Promise<RemoteSheetEntry> {
+  const response = await fetcher(`/api/shared-sheets/${encodeURIComponent(token)}`, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10000)
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    error?: { code?: string; message?: string };
+  } & RemoteSheetEntry;
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      data.error?.code,
+      data.error?.message || 'Link de compartilhamento inválido ou indisponível.'
     );
   }
   return data;

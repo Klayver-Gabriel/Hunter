@@ -76,21 +76,23 @@ export function defaultBreakdown(
   if (kind === 'skill') {
     const skill = allSkills(c).find(s => s.key === key) || SKILLS.find(s => s.key === key);
     if (!skill) throw new Error(`Perícia desconhecida: ${key}.`);
-    const state = c.dnd.skills[key] || { proficient: false, expertise: false };
+    const state = c.dnd.skills[key] || { trainingStepId: null };
     const abilityPart = ability(skill.ability);
-    const profMultiplier = state.expertise ? 2 : state.proficient ? 1 : 0;
-    const proficiencyPart = proficiency() * profMultiplier;
+    const selectedStep =
+      'trainingSteps' in skill && Array.isArray(skill.trainingSteps)
+        ? skill.trainingSteps.find(step => step.id === state.trainingStepId)
+        : undefined;
+    const training = selectedStep ? Number(selectedStep.bonus) || 0 : 0;
     const manual = 'bonus' in skill ? Number(skill.bonus) || 0 : 0;
     const external = c.buffs.filter(b => b.skill === key).reduce((n, b) => n + (Number(b.skillBonus) || 0), 0);
     const mastery = weapon ? masteryEffects(c, weapon).skills[key] || 0 : 0;
     return {
       ability: abilityPart,
-      proficiency: proficiencyPart,
+      training,
       external,
       mastery,
       manual,
-      total: abilityPart + proficiencyPart + external + mastery + manual,
-      profMultiplier
+      total: abilityPart + training + external + mastery + manual
     };
   }
   if (id === 'metric:passive') {

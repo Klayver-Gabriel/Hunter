@@ -22,7 +22,10 @@ const DEFAULT_PAGE_TITLES: Record<PageKey, string> = {
 export const WorkspaceHeader: React.FC = () => {
   const {
     mode,
+    account,
     readOnly,
+    isSheetOwner,
+    shareAccessNote,
     document: doc,
     store,
     activePage,
@@ -35,6 +38,7 @@ export const WorkspaceHeader: React.FC = () => {
     toggleRemovingComponents,
     toggleLightDark,
     setNameEditorOpen,
+    setSheetShareOpen,
     openThemeEditor,
     openThemeGallery,
     showPicker
@@ -60,8 +64,13 @@ export const WorkspaceHeader: React.FC = () => {
 
   return (
     <>
-      <p className="sheet-access-note" id="sheet-access-note" role="status" hidden={!readOnly}>
-        Ficha compartilhada para consulta. O dono e o mestre da campanha podem editar.
+      <p
+        className="sheet-access-note"
+        id="sheet-access-note"
+        role="status"
+        hidden={!readOnly && !shareAccessNote}
+      >
+        {shareAccessNote || 'Ficha compartilhada para consulta. O dono e o mestre da campanha podem editar.'}
       </p>
 
       <header className="workspace-heading">
@@ -88,7 +97,16 @@ export const WorkspaceHeader: React.FC = () => {
           hidden={mode !== 'remote'}
           onClick={() => void showPicker()}
         >
-          Minhas fichas
+          {account.user ? 'Minhas fichas' : 'Entrar'}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          id="btn-share-sheet"
+          hidden={!isSheetOwner}
+          onClick={() => setSheetShareOpen(true)}
+        >
+          Compartilhar
         </button>
         <button
           type="button"

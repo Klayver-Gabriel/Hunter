@@ -70,15 +70,29 @@ export const COMPONENT_TYPES: Record<string, ComponentTypeResolver> = {
   resource: (c, key) => ({ fields: c.resources.find(r => r.id === key)?.type === 'hp' || key === 'hp' ? vitalityFields : [] }),
   characteristic: () => ({ fields: [] }),
   save: (_c, key) => ({ fields: [field(`dnd.saves.${key}`, 'Proficiência', 'checkbox')] }),
-  skill: (c, key) => ({
-    fields: [
-      field('ability', 'Atributo associado', 'select', { options: abilities }),
-      field('proficient', 'Proficiência', 'checkbox'),
-      field('expertise', 'Expertise', 'checkbox'),
-      field('bonus', 'Bônus manual')
-    ],
-    values: { ...(allSkills(c).find(s => s.key === key) || {}), ...(c.dnd.skills[key] || {}) }
-  }),
+  skill: (c, key) => {
+    const skill = allSkills(c).find(s => s.key === key);
+    const steps = skill?.trainingSteps || [];
+    const trainingOptions = [
+      { value: '', label: 'Sem treinamento (+0)' },
+      ...steps.map(step => ({
+        value: step.id,
+        label: `${step.name} (${step.bonus >= 0 ? `+${step.bonus}` : step.bonus})`
+      }))
+    ];
+    const state = c.dnd.skills[key];
+    return {
+      fields: [
+        field('ability', 'Atributo associado', 'select', { options: abilities }),
+        field('trainingStepId', 'Nível de treinamento', 'select', { options: trainingOptions }),
+        field('bonus', 'Bônus manual')
+      ],
+      values: {
+        ...(skill || {}),
+        trainingStepId: state?.trainingStepId ?? ''
+      }
+    };
+  },
   indicator: () => ({ fields: [] }),
   metric: (_c, key) => ({
     fields:

@@ -21,7 +21,11 @@ import {
   type AssertCalculationsOptions
 } from '../calculations/characterCalculator.js';
 import * as D from '../character/catalog.js';
-import { initializeSkillTables } from '../character/skillTemplates.js';
+import {
+  defaultTrainingStepsForTemplate,
+  initializeSkillTables,
+  migrateLegacySkillState
+} from '../character/skillTemplates.js';
 import { legacySystemOverrides } from '../systems/gameSystems.js';
 import { restoreDndProfile } from './retiredSystemProfiles.js';
 import { validateEquipmentPhoto, validatePhotoDataUrl } from '../character/equipmentPhoto.js';
@@ -32,7 +36,7 @@ export function migrateCharacter(rawInput: unknown, options: AssertCalculationsO
   }
   let raw = restoreDndProfile(rawInput as Record<string, unknown>);
 
-  if (raw.schemaVersion != null && ![1, 2, 3, 5].includes(raw.schemaVersion as number)) {
+  if (raw.schemaVersion != null && ![1, 2, 3, 5, 6].includes(raw.schemaVersion as number)) {
     throw new Error('Versão de ficha incompatível.');
   }
   for (const key of ['info', 'attributes', 'equipment', 'dnd', 'library', 'meta', 'masteries'] as const) {
@@ -61,16 +65,8 @@ export function migrateCharacter(rawInput: unknown, options: AssertCalculationsO
   const sourceDnd = (raw.dnd && typeof raw.dnd === 'object' ? raw.dnd : {}) as Record<string, unknown>;
   const sourceSkills = (sourceDnd.skills && typeof sourceDnd.skills === 'object'
     ? sourceDnd.skills
-    : {}) as Record<string, { proficient?: boolean; expertise?: boolean }>;
-  const skills = { ...sourceSkills, ...createSkillState() } as Character['dnd']['skills'];
-  D.SKILLS.forEach(skill => {
-    const state = sourceSkills[skill.key] || {};
-    skills[skill.key] = {
-      ...state,
-      proficient: Boolean(state.proficient || state.expertise),
-      expertise: Boolean(state.expertise)
-    };
-  });
+    : {}) as Record<string, unknown>;
+  const skills = { ...createSkillState(), ...sourceSkills } as Character['dnd']['skills'];
 
   const saves = createSaveState();
   const sourceSaves = (sourceDnd.saves && typeof sourceDnd.saves === 'object'
@@ -93,7 +89,7 @@ export function migrateCharacter(rawInput: unknown, options: AssertCalculationsO
   const migrated = {
     ...defaults,
     ...raw,
-    schemaVersion: 5,
+    schemaVersion: 6,
     calculations: (raw.calculations as Character['calculations']) ?? createCalculations(),
     temporal: (raw.temporal as Character['temporal']) ?? createTemporal(),
     info: { ...defaults.info, ...((raw.info as Record<string, unknown>) || {}) },
@@ -240,6 +236,12 @@ export function migrateCharacter(rawInput: unknown, options: AssertCalculationsO
     }
   }
   initializeSkillTables(migrated);
+  const dndSteps = defaultTrainingStepsForTemplate('dnd5e');
+  for (const skill of D.SKILLS) {
+    if (!migrated.dnd.skills[skill.key] || !Object.hasOwn(migrated.dnd.skills[skill.key]!, 'trainingStepId')) {
+      migrated.dnd.skills[skill.key] = migrateLegacySkillState(sourceSkills[skill.key], dndSteps);
+    }
+  }
   validateCalculations(migrated);
   for (const [id, rule] of Object.entries(migrated.calculations.rules)) {
     if (rule.mode === 'progression' && rule.policy === 'recorded' && !rule.history) {
@@ -249,6 +251,6 @@ export function migrateCharacter(rawInput: unknown, options: AssertCalculationsO
       rule.history = { anchorLevel: characterLevel(migrated), anchorValue: anchorValue ?? 0, gains: {} };
     }
   }
-  if ([3, 5].includes(raw.schemaVersion as number)) assertCalculations(migrated, options);
+  if ([3, 5, 6].includes(raw.schemaVersion as number)) assertCalculations(migrated, options);
   return migrated;
 }

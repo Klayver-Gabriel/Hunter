@@ -63,7 +63,7 @@ test('preview is pure; commit saves name, parameters and calculation with one no
   const patch: ComponentConfigPatch = {
     componentId: 'skill:acrobatics',
     name: 'Equilíbrio',
-    parameters: { ability: 'int', bonus: 2, proficient: true, expertise: true },
+    parameters: { ability: 'int', bonus: 2, trainingStepId: 'expertise' },
     rule: { mode: 'formula', formula: 'VALOR_PADRAO + 3' }
   };
   const preview = previewComponentConfiguration(before, patch);
@@ -95,15 +95,15 @@ test('new characteristics are drafted without publishing and only exist after co
   assert.throws(() => store.configureComponent(patch), /inválido/);
 });
 
-test('configured proficiency feeds skills, saves, attacks, casting and passive perception', () => {
+test('configured proficiency feeds saves, attacks, casting while skill uses training step bonus', () => {
   const store = createStore(createDefault());
-  store.dispatch('setSkill', { key: 'perception', field: 'expertise', value: true });
+  store.dispatch('setSkill', { key: 'perception', trainingStepId: 'expertise' });
   store.dispatch('setSave', { key: 'des', value: true });
   formula(store, 'indicator:proficiency', 'VALOR_PADRAO + 3');
   const v = values(store);
   assert.equal(v['indicator:proficiency'], 5);
-  assert.equal(v['skill:perception'], 10);
-  assert.equal(v['metric:passive'], 20);
+  assert.equal(v['skill:perception'], 4);
+  assert.equal(v['metric:passive'], 14);
   assert.equal(v['save:des'], 5);
   assert.equal(v['attack:bonus'], 5);
   assert.equal(v.spellcasting, 13);
@@ -244,7 +244,7 @@ test('runtime failures propagate to numeric dependents and recover without subst
   assert.equal(values(reopened)['metric:initiative'], 5);
 });
 
-test('schema 3 migrates to 5 with a backup; current schema does not replace it', () => {
+test('schema 3 migrates to 6 with a backup; current schema does not replace it', () => {
   const legacy = createDefault();
   legacy.schemaVersion = 3;
   const backend = createMemoryBackend();
@@ -257,7 +257,7 @@ test('schema 3 migrates to 5 with a backup; current schema does not replace it',
   backend.setItem(SHEET_KEY, raw);
   const session = createSession({ repository, migrate: migrateDocument });
   assert.equal(session.ok, true);
-  assert.equal(session.store!.getState().schemaVersion, 5);
+  assert.equal(session.store!.getState().schemaVersion, 6);
   assert.equal(backend.getItem(BACKUP_KEY), raw);
   createSession({ repository, migrate: migrateDocument });
   assert.equal(backend.getItem(BACKUP_KEY), raw);

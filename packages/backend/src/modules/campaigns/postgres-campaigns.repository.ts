@@ -260,7 +260,13 @@ export class PostgresCampaignsRepository implements CampaignRepositoryPort {
           AND (s.owner_id=$3 OR c.owner_id=$3) RETURNING cc.sheet_id`,
         [campaignId, sheetId, userId]
       );
-      if (result.rowCount) await this.notifyCampaign(client, campaignId, 'campaign.changed');
+      if (result.rowCount) {
+        await client.query(
+          'DELETE FROM hunter_sheet_shares WHERE campaign_id=$1 AND sheet_id=$2',
+          [campaignId, sheetId]
+        );
+        await this.notifyCampaign(client, campaignId, 'campaign.changed');
+      }
       return Boolean(result.rowCount);
     });
   }
@@ -280,6 +286,15 @@ export class PostgresCampaignsRepository implements CampaignRepositoryPort {
       await client.query(
         `DELETE FROM hunter_campaign_characters cc USING hunter_sheets s
          WHERE cc.campaign_id=$1 AND cc.sheet_id=s.id AND s.owner_id=$2`,
+        [campaignId, userId]
+      );
+      await client.query(
+        `DELETE FROM hunter_sheet_shares sh
+         WHERE sh.campaign_id=$1 AND (
+           sh.target_user_id=$2 OR EXISTS (
+             SELECT 1 FROM hunter_sheets s WHERE s.id=sh.sheet_id AND s.owner_id=$2
+           )
+         )`,
         [campaignId, userId]
       );
       await this.notifyCampaign(client, campaignId, 'campaign.changed', campaignId, audience);
@@ -302,6 +317,15 @@ export class PostgresCampaignsRepository implements CampaignRepositoryPort {
       await client.query(
         `DELETE FROM hunter_campaign_characters cc USING hunter_sheets s
          WHERE cc.campaign_id=$1 AND cc.sheet_id=s.id AND s.owner_id=$2`,
+        [campaignId, userId]
+      );
+      await client.query(
+        `DELETE FROM hunter_sheet_shares sh
+         WHERE sh.campaign_id=$1 AND (
+           sh.target_user_id=$2 OR EXISTS (
+             SELECT 1 FROM hunter_sheets s WHERE s.id=sh.sheet_id AND s.owner_id=$2
+           )
+         )`,
         [campaignId, userId]
       );
       await this.notifyCampaign(client, campaignId, 'campaign.changed', campaignId, audience);

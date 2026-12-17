@@ -5,7 +5,7 @@ import { validateCalculations, targetIds, type CalculationRule, type Spellcastin
 import { calculateCharacter, baseValue, characterLevel, assertCalculations } from '../calculations/characterCalculator.js';
 import { advanceEvent } from './temporal.js';
 import * as D from '../character/catalog.js';
-import { assertSkillTemplate, saveSkillTemplate, type SkillTemplateRow } from '../character/skillTemplates.js';
+import { allSkills, assertSkillTemplate, saveSkillTemplate, type SkillTemplateRow } from '../character/skillTemplates.js';
 import { resourceNonNegative, limitResourceCurrent } from '../calculations/calculationTargets.js';
 import { validateEquipmentPhoto, validatePhotoDataUrl } from '../character/equipmentPhoto.js';
 
@@ -136,12 +136,14 @@ export function applyCommand(c: Character, type: string, p: SheetCommandPayload 
     }
     case 'setSkill': {
       const key = String(p.key ?? '');
-      const field = String(p.field ?? '');
       const state = c.dnd.skills[key];
-      if (!state || (field !== 'proficient' && field !== 'expertise')) throw new Error('Perícia inválida.');
-      state[field] = Boolean(p.value);
-      if (field === 'proficient' && !p.value) state.expertise = false;
-      if (field === 'expertise' && p.value) state.proficient = true;
+      const skill = allSkills(c).find(s => s.key === key);
+      if (!state || !skill) throw new Error('Perícia inválida.');
+      const nextStepId = p.trainingStepId == null || p.trainingStepId === '' ? null : String(p.trainingStepId);
+      if (nextStepId !== null && !skill.trainingSteps.some(step => step.id === nextStepId)) {
+        throw new Error('Etapa de treinamento inválida.');
+      }
+      state.trainingStepId = nextStepId;
       break;
     }
     case 'equipWeapon': {

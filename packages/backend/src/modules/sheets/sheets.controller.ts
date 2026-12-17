@@ -27,6 +27,11 @@ export class SheetsController {
     return { sheets: await this.sheets.list(req.sessionUser!.id) };
   }
 
+  @Get('shared')
+  async listShared(@Req() req: RequestWithSession): Promise<{ sheets: unknown[] }> {
+    return { sheets: await this.sheets.listShared(req.sessionUser!.id) };
+  }
+
   @Post()
   @HttpCode(201)
   async create(@Req() req: RequestWithSession): Promise<unknown> {

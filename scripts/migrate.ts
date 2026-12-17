@@ -5,7 +5,7 @@ import { createPool, PostgresSystemsRepository } from '@cheets/backend';
 if (!process.env.DATABASE_URL) throw new Error('Configure DATABASE_URL no ambiente privado.');
 const db = createPool(process.env.DATABASE_URL);
 try {
-  for (const migration of ['001_remote.sql', '002_systems.sql', '003_campaigns.sql', '004_themes.sql']) {
+  for (const migration of ['001_remote.sql', '002_systems.sql', '003_campaigns.sql', '004_themes.sql', '005_sheet_sharing.sql']) {
     const sql = await readFile(
       new URL(`../packages/backend/migrations/${migration}`, import.meta.url),
       'utf8'

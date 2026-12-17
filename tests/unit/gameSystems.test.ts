@@ -34,7 +34,7 @@ test('migração vincula a tabela ativa ao sistema correspondente e guarda difer
   assert.deepEqual(document.character.systemOverrides!.skillsBySystem!.tormenta20![0], {
     ...skillTables.templates.tormenta20![0]
   });
-  assert.deepEqual(document.character.dnd.skills.t20_atletismo, { proficient: true, expertise: false });
+  assert.deepEqual(document.character.dnd.skills.t20_atletismo, { trainingStepId: 'trained' });
 });
 
 test('herança atualiza padrões ao recarregar e mantém ajustes individuais da ficha', () => {

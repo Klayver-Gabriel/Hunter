@@ -71,8 +71,7 @@ export interface RecordEntry {
 export type RecordListName = 'powers' | 'spells' | 'journal';
 
 export interface SkillState {
-  proficient: boolean;
-  expertise: boolean;
+  trainingStepId: string | null;
 }
 
 export interface Weapon {
@@ -186,7 +185,7 @@ export function uid(prefix?: string): string {
 
 export function createSkillState(): Record<string, SkillState> {
   return D.SKILLS.reduce<Record<string, SkillState>>((skills, skill) => {
-    skills[skill.key] = { proficient: false, expertise: false };
+    skills[skill.key] = { trainingStepId: null };
     return skills;
   }, {});
 }
@@ -220,7 +219,7 @@ export function createDefault(): Character {
   const starterWeapon = createStarterWeapon();
   const now = new Date().toISOString();
   return {
-    schemaVersion: 5,
+    schemaVersion: 6,
     systemId: 'dnd5e',
     systemOverrides: { skillsBySystem: {} },
     skillTables: createSkillTables(),

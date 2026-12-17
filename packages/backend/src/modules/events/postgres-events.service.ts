@@ -87,6 +87,8 @@ export class PostgresEventsService implements EventBusPort, OnApplicationShutdow
           UNION
           SELECT m.user_id FROM hunter_campaign_characters cc JOIN hunter_campaign_members m ON m.campaign_id=cc.campaign_id
             JOIN hunter_sheets s ON s.id=cc.sheet_id WHERE s.id=$1
+          UNION
+          SELECT sh.target_user_id FROM hunter_sheet_shares sh WHERE sh.sheet_id=$1
         ) audience`,
       [sheetId]
     );
@@ -96,6 +98,13 @@ export class PostgresEventsService implements EventBusPort, OnApplicationShutdow
         JSON.stringify({ userId: row.userId, type, id: sheetId, revision })
       ]);
     }
+  }
+
+  async publishUser(userId: string, type: string, id: string, revision?: number): Promise<void> {
+    await this.db.query('SELECT pg_notify($1, $2)', [
+      CHANNEL,
+      JSON.stringify({ userId, type, id, revision })
+    ]);
   }
 
   async close(): Promise<void> {

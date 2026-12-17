@@ -42,7 +42,7 @@ export function createSession({
     const requiresMigration =
       !loaded.empty &&
       (val?.formatVersion !== 1 ||
-        (val?.character as Record<string, unknown> | undefined)?.schemaVersion !== 5 ||
+        (val?.character as Record<string, unknown> | undefined)?.schemaVersion !== 6 ||
         !(val?.character as Record<string, unknown> | undefined)?.skillTables ||
         (val?.sheetAppearance as Record<string, unknown> | undefined)?.version !== 1);
     if (requiresMigration && loaded.raw !== null) {

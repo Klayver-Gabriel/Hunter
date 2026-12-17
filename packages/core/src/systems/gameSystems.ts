@@ -7,7 +7,11 @@ import {
   type Resource,
   type SystemOverrides
 } from '../character/character.js';
-import type { SkillTemplateRow } from '../character/skillTemplates.js';
+import {
+  defaultTrainingStepsForTemplate,
+  normalizeTrainingSteps,
+  type SkillTemplateRow
+} from '../character/skillTemplates.js';
 import {
   createCalculations,
   validateCalculations,
@@ -70,9 +74,21 @@ const tormenta: ReadonlyArray<readonly [AbilityKey, ReadonlyArray<readonly [stri
 ];
 
 function defaultSkills(id: 'dnd5e' | 'tormenta20'): SkillTemplateRow[] {
-  if (id === 'dnd5e') return SKILLS.map(skill => ({ ...skill, bonus: 0 }));
+  if (id === 'dnd5e') {
+    return SKILLS.map(skill => ({
+      ...skill,
+      bonus: 0,
+      trainingSteps: defaultTrainingStepsForTemplate('dnd5e')
+    }));
+  }
   return tormenta.flatMap(([ability, skills]) =>
-    skills.map(([key, name]) => ({ key: `t20_${key}`, name, ability, bonus: 0 }))
+    skills.map(([key, name]) => ({
+      key: `t20_${key}`,
+      name,
+      ability,
+      bonus: 0,
+      trainingSteps: defaultTrainingStepsForTemplate('tormenta20')
+    }))
   );
 }
 
@@ -118,6 +134,7 @@ export function validateSystemProfile(value: unknown): SystemProfile {
     throw new Error('Tabela de perícias inválida.');
   }
   const seen = new Set<string>();
+  const normalizedSkills: SkillTemplateRow[] = [];
   for (const row of config.skills) {
     if (
       !isObject(row) ||
@@ -133,7 +150,15 @@ export function validateSystemProfile(value: unknown): SystemProfile {
     ) {
       throw new Error('Perícia inválida.');
     }
+    const trainingSteps = normalizeTrainingSteps(row.trainingSteps, value.id);
     seen.add(row.key);
+    normalizedSkills.push({
+      key: row.key,
+      name: row.name.trim(),
+      ability: row.ability as AbilityKey,
+      bonus: row.bonus,
+      trainingSteps
+    });
   }
   if (
     !isObject(config.calculations) ||
@@ -147,7 +172,7 @@ export function validateSystemProfile(value: unknown): SystemProfile {
   validationCharacter.resources = structuredClone((config.resources || []) as Resource[]);
   validationCharacter.skillTables = {
     activeId: value.id,
-    templates: { [value.id]: structuredClone(config.skills as SkillTemplateRow[]) }
+    templates: { [value.id]: structuredClone(normalizedSkills) }
   };
   validateCalculations(validationCharacter);
   validateAppearance(config.appearance);
@@ -189,11 +214,13 @@ export function validateSystemProfile(value: unknown): SystemProfile {
     }
     resourceIds.add(resource.id);
   }
+  const clonedConfig = structuredClone(config) as unknown as SystemProfileConfig;
+  clonedConfig.skills = normalizedSkills;
   return {
     id: value.id,
     title: value.title.trim(),
     revision: typeof value.revision === 'number' && Number.isSafeInteger(value.revision) ? value.revision : 1,
-    config: structuredClone(config) as unknown as SystemProfileConfig
+    config: clonedConfig
   };
 }
 
@@ -319,7 +346,7 @@ function skillDifference(base: SkillTemplateRow[], current: SkillTemplateRow[]):
   return result;
 }
 
-function mergeRows(base: SkillTemplateRow[], overrideRows: unknown): SkillTemplateRow[] {
+function mergeRows(base: SkillTemplateRow[], overrideRows: unknown, systemId: string): SkillTemplateRow[] {
   if (!Array.isArray(overrideRows)) return structuredClone(base);
   const typed = overrideRows as SkillOverrideRow[];
   const removed = new Set(typed.filter(row => row.removed).map(row => row.key));
@@ -327,9 +354,23 @@ function mergeRows(base: SkillTemplateRow[], overrideRows: unknown): SkillTempla
   const overrides = new Map(rows.map(row => [row.key, row]));
   const result = base
     .filter(row => !removed.has(row.key))
-    .map(row => (overrides.has(row.key) ? ({ ...row, ...overrides.get(row.key) } as SkillTemplateRow) : { ...row }));
+    .map(row => {
+      const merged = overrides.has(row.key)
+        ? ({ ...structuredClone(row), ...structuredClone(overrides.get(row.key)) } as SkillTemplateRow)
+        : structuredClone(row);
+      merged.trainingSteps = normalizeTrainingSteps(merged.trainingSteps, systemId);
+      return merged;
+    });
   const known = new Set(base.map(row => row.key));
-  return result.concat(rows.filter(row => !known.has(row.key)).map(row => ({ ...row }) as SkillTemplateRow));
+  return result.concat(
+    rows
+      .filter(row => !known.has(row.key))
+      .map(row => {
+        const cloned = structuredClone(row) as SkillTemplateRow;
+        cloned.trainingSteps = normalizeTrainingSteps(cloned.trainingSteps, systemId);
+        return cloned;
+      })
+  );
 }
 
 function normalizedResources(resources: Resource[] = []): Resource[] {
@@ -372,7 +413,7 @@ export function resolveSystemDocument(
   character.calculations = objectMerge(profile.config.calculations, calculationOverrides || {}) as CalculationsConfig;
   character.skillTables = {
     activeId: profile.id,
-    templates: { [profile.id]: mergeRows(profile.config.skills, skillOverrides) }
+    templates: { [profile.id]: mergeRows(profile.config.skills, skillOverrides, profile.id) }
   };
   const systemAppearance = appearanceForSystem(profile);
   const personalAppearance = validateAppearance(appearanceOverrides || createAppearance());

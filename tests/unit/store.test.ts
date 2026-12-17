@@ -19,13 +19,14 @@ test('comandos publicam um snapshot imutável e recalculam HP antes de notificar
   });
 });
 
-test('expertise implica proficiência; comandos inválidos não publicam estado', () => {
+test('etapas de treinamento válidas atualizam estado; comandos inválidos não publicam estado', () => {
   const store = createStore(createDefault());
-  store.dispatch('setSkill', { key: 'acrobatics', field: 'expertise', value: true });
-  assert.equal(store.getState().dnd.skills.acrobatics!.proficient, true);
-  store.dispatch('setSkill', { key: 'acrobatics', field: 'proficient', value: false });
-  assert.equal(store.getState().dnd.skills.acrobatics!.expertise, false);
+  store.dispatch('setSkill', { key: 'acrobatics', trainingStepId: 'expertise' });
+  assert.equal(store.getState().dnd.skills.acrobatics!.trainingStepId, 'expertise');
+  store.dispatch('setSkill', { key: 'acrobatics', trainingStepId: null });
+  assert.equal(store.getState().dnd.skills.acrobatics!.trainingStepId, null);
   const before = store.getState();
+  assert.throws(() => store.dispatch('setSkill', { key: 'acrobatics', trainingStepId: 'inexistente' }));
   assert.throws(() => store.dispatch('setField', { path: '__proto__.polluted', value: true }));
   assert.equal(store.getState(), before);
 });

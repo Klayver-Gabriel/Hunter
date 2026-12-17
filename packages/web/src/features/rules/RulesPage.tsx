@@ -203,8 +203,7 @@ export const RulesPage: React.FC = () => {
           : 'Escolha uma tabela e personalize suas perícias. As tabelas usam o cálculo atual: modificador de atributo, proficiência ou expertise e bônus.'}
       </p>
       <div className="skill-legend">
-        <span>○ Proficiência</span>
-        <span>◇ Expertise</span>
+        <span>● Treinamento</span>
         <span>Resultado</span>
       </div>
       <p id="skill-template-empty" hidden={catalog.length > 0}>
@@ -223,51 +222,66 @@ export const RulesPage: React.FC = () => {
             >
               <h4>{label(`attribute:${ability.key}`, ability.label)}</h4>
               {skills.map(skill => {
-                const state = c.dnd.skills[skill.key] || { proficient: false, expertise: false };
+                const state = c.dnd.skills[skill.key] || { trainingStepId: null };
+                const steps = skill.trainingSteps || [];
+                const activeIndex = state.trainingStepId
+                  ? steps.findIndex(step => step.id === state.trainingStepId)
+                  : -1;
+                const activeStep = activeIndex >= 0 ? steps[activeIndex] : null;
                 const result = skillBreakdown(c, skill);
                 const totalBonus = result.external + result.mastery + result.manual;
                 const skillLabel = label(`skill:${skill.key}`, skill.name);
+                const trainingLabel = activeStep
+                  ? `${activeStep.name} (${signed(result.training)})`
+                  : `sem treinamento (${signed(result.training)})`;
                 return (
                   <div
                     key={skill.key}
                     className="skill-row removable-component component-removal-leaf"
                     data-component-hidden={isHidden(`skill:${skill.key}`) ? '' : undefined}
-                    title={`${skillLabel}: ${label(`attribute:${ability.key}`, ability.short)} ${signed(result.ability)} + ${label('indicator:proficiency', 'proficiência')} ${signed(result.proficiency)} + bônus manual ${signed(result.manual)} + bônus externo ${signed(result.external)} + maestria ${signed(result.mastery)}`}
+                    title={`${skillLabel}: ${label(`attribute:${ability.key}`, ability.short)} ${signed(result.ability)} + treinamento ${trainingLabel} + bônus manual ${signed(result.manual)} + bônus externo ${signed(result.external)} + maestria ${signed(result.mastery)}`}
                   >
-                    <label className="check-dot" title="Proficiência">
-                      <input
-                        type="checkbox"
-                        data-skill-prof={skill.key}
-                        aria-label={`${skillLabel}: proficiência`}
-                        disabled={readOnly}
-                        checked={Boolean(state.proficient)}
-                        onChange={e =>
-                          store.dispatch('setSkill', {
-                            key: skill.key,
-                            field: 'proficient',
-                            value: e.target.checked
-                          })
-                        }
-                      />
-                      <span>○</span>
-                    </label>
-                    <label className="check-dot check-dot--expertise" title="Expertise">
-                      <input
-                        type="checkbox"
-                        data-skill-expertise={skill.key}
-                        aria-label={`${skillLabel}: expertise`}
-                        disabled={readOnly}
-                        checked={Boolean(state.expertise)}
-                        onChange={e =>
-                          store.dispatch('setSkill', {
-                            key: skill.key,
-                            field: 'expertise',
-                            value: e.target.checked
-                          })
-                        }
-                      />
-                      <span>◇</span>
-                    </label>
+                    <div
+                      className="skill-training-dots"
+                      role="group"
+                      aria-label={`Etapas de treinamento de ${skillLabel}`}
+                    >
+                      {steps.length === 0 ? (
+                        <span
+                          className="skill-training-dots__none"
+                          title="Sem etapas de treinamento configuradas"
+                          aria-label={`${skillLabel}: sem etapas de treinamento configuradas`}
+                        >
+                          —
+                        </span>
+                      ) : (
+                        steps.map((step, stepIndex) => {
+                          const isSelected = activeIndex === stepIndex;
+                          const isFilled = activeIndex >= 0 && stepIndex <= activeIndex;
+                          return (
+                            <button
+                              key={step.id}
+                              type="button"
+                              className={`training-dot${isFilled ? ' is-filled' : ''}${isSelected ? ' is-selected' : ''}`}
+                              data-skill-step={skill.key}
+                              data-step-id={step.id}
+                              aria-pressed={isSelected}
+                              aria-label={`${skillLabel}: ${step.name} (${signed(step.bonus)})`}
+                              title={`${step.name} (${signed(step.bonus)})${isSelected ? ' — clique para desmarcar' : ''}`}
+                              disabled={readOnly}
+                              onClick={() =>
+                                store.dispatch('setSkill', {
+                                  key: skill.key,
+                                  trainingStepId: isSelected ? null : step.id
+                                })
+                              }
+                            >
+                              <span aria-hidden="true">{isFilled ? '●' : '○'}</span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
                     <CalculableLabel
                       componentId={`skill:${skill.key}`}
                       fallback={skill.name}
@@ -282,6 +296,10 @@ export const RulesPage: React.FC = () => {
                         <span className="skill-row__external">Personalizado</span>
                       ) : totalBonus ? (
                         <span className="skill-row__external">{signed(totalBonus)} bônus</span>
+                      ) : activeStep ? (
+                        <span className="skill-row__stage" title={trainingLabel}>
+                          {activeStep.name}
+                        </span>
                       ) : (
                         <span />
                       )}

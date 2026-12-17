@@ -244,12 +244,7 @@ export const ComponentEditorDialog: React.FC = () => {
             checked={Boolean(val)}
             onChange={e => {
               const checked = e.target.checked;
-              setParams(prev => {
-                const next = { ...prev, [field.key]: checked };
-                if (field.key === 'proficient' && !checked) next.expertise = false;
-                if (field.key === 'expertise' && checked) next.proficient = true;
-                return next;
-              });
+              setParams(prev => ({ ...prev, [field.key]: checked }));
             }}
           />
           {field.label}

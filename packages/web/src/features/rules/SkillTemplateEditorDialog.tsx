@@ -8,6 +8,7 @@ import {
   type SkillTemplateRow
 } from '@cheets/core';
 import { useApp } from '../../context/AppContext.js';
+import { SkillTrainingStepsEditor } from './SkillTrainingStepsEditor.js';
 
 export const SkillTemplateEditorDialog: React.FC = () => {
   const { skillTemplateOpen, setSkillTemplateOpen, document: doc, store } = useApp();
@@ -33,7 +34,8 @@ export const SkillTemplateEditorDialog: React.FC = () => {
       );
       const list = (c.skillTables.templates[activeId] || []).map(skill => ({
         ...skill,
-        name: displayName(c, doc.sheetAppearance, `skill:${skill.key}`, skill.name)
+        name: displayName(c, doc.sheetAppearance, `skill:${skill.key}`, skill.name),
+        trainingSteps: (skill.trainingSteps || []).map(step => ({ ...step }))
       }));
       setRows(list);
       setError('');
@@ -50,7 +52,12 @@ export const SkillTemplateEditorDialog: React.FC = () => {
         key: row.key,
         name: row.name.trim(),
         ability: row.ability,
-        bonus: Number(row.bonus)
+        bonus: Number(row.bonus),
+        trainingSteps: (row.trainingSteps || []).map(step => ({
+          id: step.id,
+          name: step.name.trim(),
+          bonus: Number(step.bonus)
+        }))
       }));
       store.dispatch('saveSkillTemplate', { id: editingId, skills });
       setSkillTemplateOpen(false);
@@ -74,8 +81,8 @@ export const SkillTemplateEditorDialog: React.FC = () => {
       <form id="skill-template-form" onSubmit={handleSubmit}>
         <h2 id="skill-template-title">Ajustar perícias — {systemTitle}</h2>
         <p id="skill-template-description">
-          Personalize nomes, atributos e bônus. Adicione linhas para especializações, como Ofício
-          (Alquimista). As alterações ficam salvas somente nesta tabela ao aplicar.
+          Personalize nomes, atributos, bônus e etapas de treinamento. Cada perícia pode ter sua
+          própria sequência de etapas e valores, variando livremente entre sistemas.
         </p>
 
         <div id="skill-template-rows">
@@ -134,6 +141,24 @@ export const SkillTemplateEditorDialog: React.FC = () => {
               >
                 Remover
               </button>
+              <SkillTrainingStepsEditor
+                skillKey={skill.key}
+                skillName={skill.name}
+                steps={skill.trainingSteps || []}
+                onChange={nextSteps =>
+                  setRows(prev =>
+                    prev.map((r, i) => (i === index ? { ...r, trainingSteps: nextSteps } : r))
+                  )
+                }
+                onApplyToAll={templateSteps =>
+                  setRows(prev =>
+                    prev.map(r => ({
+                      ...r,
+                      trainingSteps: templateSteps.map(step => ({ ...step }))
+                    }))
+                  )
+                }
+              />
             </div>
           ))}
         </div>
@@ -145,7 +170,13 @@ export const SkillTemplateEditorDialog: React.FC = () => {
           onClick={() =>
             setRows(prev => [
               ...prev,
-              { key: uid(`custom_${editingId}`), name: 'Nova perícia', ability: 'int', bonus: 0 }
+              {
+                key: uid(`custom_${editingId}`),
+                name: 'Nova perícia',
+                ability: 'int',
+                bonus: 0,
+                trainingSteps: [{ id: uid('step'), name: 'Treinado', bonus: 2 }]
+              }
             ])
           }
         >

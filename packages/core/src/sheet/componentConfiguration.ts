@@ -94,11 +94,9 @@ export function applyComponentConfiguration(
     }
     validateSkillTables(c.skillTables);
     const state = c.dnd.skills[key];
-    if (state) {
-      if (Object.hasOwn(normalized, 'proficient')) state.proficient = Boolean(normalized.proficient);
-      if (Object.hasOwn(normalized, 'expertise')) state.expertise = Boolean(normalized.expertise);
-      if (normalized.proficient === false && component.parameters.proficient) state.expertise = false;
-      else if (state.expertise) state.proficient = true;
+    if (state && Object.hasOwn(normalized, 'trainingStepId')) {
+      const nextStepId = String(normalized.trainingStepId || '');
+      state.trainingStepId = nextStepId || null;
     }
   } else {
     for (const [key, value] of Object.entries(normalized)) {

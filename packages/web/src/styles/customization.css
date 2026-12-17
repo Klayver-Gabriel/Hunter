@@ -62,10 +62,72 @@ dialog.name-editor, dialog.rules-dialog { position: fixed; inset: 0; }
 .character-photo-editor__status { min-height: 1.2em; margin-top: var(--sp-2); color: var(--parchment-dim); font-size: .78rem; }
 @media (max-width: 560px) { .character-photo-editor__controls { grid-template-columns: 1fr; } }
 @media (pointer: coarse) { .component-edit { min-width: 32px; min-height: 32px; opacity: 1; } }
-.skill-template-row { display: grid; grid-template-columns: 2fr 1.2fr 1fr auto; gap: .6rem; align-items: center; border-block-end: 1px solid var(--iron-line-lt); }
+.skill-template-row { display: grid; grid-template-columns: 2fr 1.2fr 1fr auto; gap: .6rem; align-items: center; padding-block: .45rem; border-block-end: 1px solid var(--iron-line-lt); }
 .skill-template-row > label { min-width: 0; }
+.training-steps-editor {
+  grid-column: 1 / -1;
+  border: 1px solid var(--iron-line);
+  border-radius: var(--radius-sm);
+  background: var(--iron-panel);
+  padding: .45rem .65rem;
+}
+.training-steps-editor > summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .4rem;
+  cursor: pointer;
+  font-size: .74rem;
+  color: var(--parchment-dim);
+}
+.training-steps-editor__preview {
+  color: var(--parchment-faint);
+  font-family: var(--font-mono);
+  font-size: .68rem;
+}
+.training-steps-editor__body {
+  display: grid;
+  gap: .5rem;
+  margin-top: .55rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--iron-line);
+}
+.training-steps-editor__hint,
+.training-steps-editor__empty {
+  margin: 0;
+  color: var(--parchment-faint);
+  font-size: .72rem;
+}
+.training-steps-editor__list {
+  display: grid;
+  gap: .45rem;
+}
+.training-step-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 96px auto;
+  gap: .45rem;
+  align-items: end;
+}
+.training-step-row > label {
+  display: grid;
+  gap: 3px;
+  font-size: .7rem;
+  color: var(--parchment-dim);
+}
+.training-step-row__actions {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.training-steps-editor__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
 @media (max-width: 620px) {
   .skill-template-row { grid-template-columns: 1fr 1fr; padding-block: .5rem; }
   .skill-template-row > label:first-child { grid-column: 1 / -1; }
   .skill-template-row > button { grid-column: 1 / -1; justify-self: end; }
+  .training-step-row { grid-template-columns: 1fr 90px; }
+  .training-step-row__actions { grid-column: 1 / -1; justify-self: end; }
 }

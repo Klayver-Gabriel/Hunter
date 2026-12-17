@@ -792,15 +792,33 @@ body.is-dragging-record { user-select: none; cursor: grabbing; }
 .skill-legend { display: flex; justify-content: flex-end; gap: var(--sp-3); margin: -29px 0 var(--sp-3); color: var(--parchment-faint); font-family: var(--font-mono); font-size: .58rem; text-transform: uppercase; }
 .skill-group { overflow: hidden; border: var(--border-thin); border-radius: var(--radius-md); background: var(--iron-panel); }
 .skill-group h4 { padding: 7px 10px; background: var(--iron-panel-lt); color: var(--parchment-dim); font-size: .68rem; text-transform: uppercase; }
-.skill-row { grid-template-columns: 24px 24px 1fr 30px 52px 38px; border-width: 1px 0 0; border-radius: 0; }
+.skill-row { grid-template-columns: auto 1fr 30px minmax(52px, auto) 38px; border-width: 1px 0 0; border-radius: 0; }
 .skill-row__name { font-size: .78rem; }
 .skill-row__ability { color: var(--parchment-faint); font-family: var(--font-mono); font-size: .6rem; }
 .skill-row__external { color: var(--moss-bright); font-family: var(--font-mono); font-size: .56rem; white-space: nowrap; }
-.check-dot { position: relative; display: grid; place-items: center; cursor: pointer; }
-.check-dot input { position: absolute; opacity: 0; }
-.check-dot span { color: var(--parchment-faint); font-size: 1rem; line-height: 1; }
-.check-dot input:checked + span { color: var(--accent-cyan); }
-.check-dot--expertise input:checked + span { color: var(--guild-gold-br); }
+.skill-row__stage { color: var(--parchment-dim); font-family: var(--font-mono); font-size: .56rem; white-space: nowrap; }
+.skill-training-dots { display: inline-flex; align-items: center; gap: 2px; min-width: 48px; }
+.skill-training-dots__none { color: var(--parchment-faint); font-family: var(--font-mono); font-size: .72rem; padding-inline: 4px; }
+.training-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--parchment-faint);
+  font-size: .95rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+}
+.training-dot:hover:not(:disabled) { color: var(--parchment); background: var(--surface-hover); }
+.training-dot:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 1px; }
+.training-dot.is-filled { color: var(--accent-cyan); }
+.training-dot.is-selected { color: var(--guild-gold-br); border-color: var(--guild-gold-br); }
+.training-dot:disabled { cursor: default; opacity: .75; }
 
 .config-panel { margin-top: var(--sp-5); border-top: 1px solid var(--iron-line); padding-top: var(--sp-3); }
 .config-panel summary { color: var(--parchment-faint); cursor: pointer; font-family: var(--font-mono); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; }

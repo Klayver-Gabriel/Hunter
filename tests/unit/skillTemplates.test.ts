@@ -28,8 +28,8 @@ test('trocar tabela preserva toda a mecânica, recursos, históricos e flags das
     target: 'resource:atp',
     rule: { mode: 'progression', initial: '10', gain: '2', bonuses: [], policy: 'recorded' }
   });
-  store.dispatch('setSkill', { key: 'acrobatics', field: 'expertise', value: true });
-  store.dispatch('setSkill', { key: 't20_luta', field: 'proficient', value: true });
+  store.dispatch('setSkill', { key: 'acrobatics', trainingStepId: 'expertise' });
+  store.dispatch('setSkill', { key: 't20_luta', trainingStepId: 'trained' });
   const original = store.getState();
   let snapshots = 0;
   store.subscribe(() => snapshots++);
@@ -60,11 +60,27 @@ test('templates editáveis mantêm IDs, somam bônus uma vez e isolam perícias 
   const store = createStore(createDefault());
   const skills = structuredClone(store.getState().skillTables.templates.tormenta20!);
   const acrobatics = skills.find(s => s.key === 't20_acrobacia')!;
-  Object.assign(acrobatics, { name: 'Equilíbrio', ability: 'for', bonus: -1 });
-  skills.push({ key: 't20_custom_alchemy', name: 'Ofício (Alquimista)', ability: 'int', bonus: 3 });
+  Object.assign(acrobatics, {
+    name: 'Equilíbrio',
+    ability: 'for',
+    bonus: -1,
+    trainingSteps: [
+      { id: 'untrained', name: 'Destreinado', bonus: 0 },
+      { id: 'trained', name: 'Treinado', bonus: 5 },
+      { id: 'expert', name: 'Expert', bonus: 10 },
+      { id: 'master', name: 'Mestre', bonus: 15 }
+    ]
+  });
+  skills.push({
+    key: 't20_custom_alchemy',
+    name: 'Ofício (Alquimista)',
+    ability: 'int',
+    bonus: 3,
+    trainingSteps: [{ id: 'novice', name: 'Aprendiz', bonus: 2 }]
+  });
   store.dispatch('saveSkillTemplate', { id: 'tormenta20', skills });
   store.dispatch('setAttribute', { key: 'for', value: 16 });
-  store.dispatch('setSkill', { key: 't20_acrobacia', field: 'expertise', value: true });
+  store.dispatch('setSkill', { key: 't20_acrobacia', trainingStepId: 'expert' });
   store.dispatch('saveBuff', { data: { title: 'Equilíbrio', skill: 't20_acrobacia', skillBonus: 2 } });
   store.dispatch('saveBuff', { data: { title: 'Somente D&D', skill: 'acrobatics', skillBonus: 20 } });
   const weapon = store.getState().library.weapons[0]!;
@@ -73,9 +89,9 @@ test('templates editáveis mantêm IDs, somam bônus uma vez e isolam perícias 
     data: { ...weapon, title: weapon.name, masteryUnlocks: '1|Treino|skill.t20_acrobacia:3' }
   });
   const breakdown = skillBreakdown(store.getState(), acrobatics);
-  assert.deepEqual(breakdown, { ability: 3, proficiency: 4, external: 2, mastery: 3, manual: -1, total: 11, profMultiplier: 2 });
+  assert.deepEqual(breakdown, { ability: 3, training: 10, external: 2, mastery: 3, manual: -1, total: 17 });
   assert.equal(store.getState().skillTables.templates.dnd5e!.find(s => s.key === 'acrobatics')!.name, 'Acrobacia');
-  assert.equal(store.getState().dnd.skills.t20_custom_alchemy!.proficient, false);
+  assert.equal(store.getState().dnd.skills.t20_custom_alchemy!.trainingStepId, null);
   assert.throws(() => {
     (store.getState().skillTables.templates.tormenta20![0] as { name: string }).name = 'Mutação';
   });
@@ -95,7 +111,11 @@ test('tabelas inválidas nunca publicam snapshot, inclusive templates inativos i
     row => { row.ability = 'xyz'; },
     row => { row.bonus = Infinity; },
     row => { row.key = '__proto__'; },
-    row => { row.key = 'acrobatics'; }
+    row => { row.key = 'acrobatics'; },
+    row => { row.trainingSteps = [{ id: '__proto__', name: 'X', bonus: 1 }]; },
+    row => { row.trainingSteps = [{ id: 'dup', name: 'A', bonus: 1 }, { id: 'dup', name: 'B', bonus: 2 }]; },
+    row => { row.trainingSteps = [{ id: 's1', name: '   ', bonus: 1 }]; },
+    row => { row.trainingSteps = [{ id: 's1', name: 'A', bonus: Number.NaN }]; }
   ];
   for (const update of mutations) {
     const skills = structuredClone(original.character.skillTables.templates.tormenta20!);
@@ -147,7 +167,7 @@ test('ficha antiga recebe templates e backup sem alterar dados existentes', () =
   assert.equal(session.ok, true);
   assert.equal(backend.getItem(BACKUP_KEY), raw);
   assert.equal(session.store!.getState().skillTables.activeId, 'dnd5e');
-  assert.deepEqual(session.store!.getState().dnd.skills.acrobatics, (legacy.dnd as { skills: Record<string, unknown> }).skills.acrobatics);
+  assert.deepEqual(session.store!.getState().dnd.skills.acrobatics, { trainingStepId: 'expertise' });
   assert.deepEqual(session.store!.getState().attributes, legacy.attributes);
 });
 
@@ -181,7 +201,7 @@ test('documento da troca completa de sistema recupera o perfil D&D e os cadastro
   const before = structuredClone(raw);
   const doc = migrateDocument(raw);
   assert.deepEqual(raw, before);
-  assert.equal(doc.character.schemaVersion, 5);
+  assert.equal(doc.character.schemaVersion, 6);
   assert.equal((doc.character as unknown as Record<string, unknown>).systemProfiles, undefined);
   assert.equal(doc.character.systemId, 'tormenta20');
   assert.equal(doc.character.info.name, 'Caçador');
@@ -189,7 +209,7 @@ test('documento da troca completa de sistema recupera o perfil D&D e os cadastro
   assert.equal(doc.character.resources[0]!.current, 4);
   assert.equal(doc.character.library.weapons[0]!.damageDice, '3d8');
   assert.equal(doc.character.skillTables.activeId, 'tormenta20');
-  assert.equal(doc.character.dnd.skills.t20_luta!.proficient, true);
+  assert.equal(doc.character.dnd.skills.t20_luta!.trainingStepId, 'trained');
   const withAppearance = migrateDocument({
     formatVersion: 1,
     character: raw,
@@ -213,4 +233,51 @@ test('falha de gravação mantém a tabela editada disponível para exportação
   assert.equal(session.flush!().ok, false);
   assert.equal(backend.getItem(SHEET_KEY), before);
   assert.equal(session.store!.getDocument().character.skillTables.activeId, 'tormenta20');
+});
+
+test('etapas de treinamento customizadas por perícia suportam reordenação, desmarcação e remoção segura', () => {
+  const store = createStore(createDefault());
+  const skills = structuredClone(store.getState().skillTables.templates.dnd5e!);
+  const athletics = skills.find(s => s.key === 'athletics')!;
+  const stealth = skills.find(s => s.key === 'stealth')!;
+
+  athletics.trainingSteps = [
+    { id: 'destreinado', name: 'Destreinado', bonus: 0 },
+    { id: 'treinado', name: 'Treinado', bonus: 5 },
+    { id: 'expert', name: 'Expert', bonus: 10 },
+    { id: 'mestre', name: 'Mestre', bonus: 15 }
+  ];
+  stealth.trainingSteps = [
+    { id: 'base', name: 'Iniciante', bonus: 1 },
+    { id: 'sombra', name: 'Sombra', bonus: 6 }
+  ];
+
+  store.dispatch('saveSkillTemplate', { id: 'dnd5e', skills });
+  store.dispatch('setAttribute', { key: 'for', value: 14 });
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 'mestre' });
+  store.dispatch('setSkill', { key: 'stealth', trainingStepId: 'sombra' });
+
+  assert.equal(skillBreakdown(store.getState(), athletics).training, 15);
+  assert.equal(skillBreakdown(store.getState(), athletics).total, 17);
+  assert.equal(skillBreakdown(store.getState(), stealth).training, 6);
+
+  // Reordenar etapas mantém a etapa selecionada estável pelo id
+  const reordered = structuredClone(store.getState().skillTables.templates.dnd5e!);
+  const reorderedAthletics = reordered.find(s => s.key === 'athletics')!;
+  reorderedAthletics.trainingSteps.reverse();
+  store.dispatch('saveSkillTemplate', { id: 'dnd5e', skills: reordered });
+  assert.equal(store.getState().dnd.skills.athletics!.trainingStepId, 'mestre');
+  assert.equal(skillBreakdown(store.getState(), reorderedAthletics).total, 17);
+
+  // Desmarcar volta para +0
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: null });
+  assert.equal(skillBreakdown(store.getState(), reorderedAthletics).training, 0);
+  assert.equal(skillBreakdown(store.getState(), reorderedAthletics).total, 2);
+
+  // Remover a etapa atualmente selecionada em stealth normaliza para null sem perder a perícia
+  const pruned = structuredClone(store.getState().skillTables.templates.dnd5e!);
+  pruned.find(s => s.key === 'stealth')!.trainingSteps = [{ id: 'base', name: 'Iniciante', bonus: 1 }];
+  store.dispatch('saveSkillTemplate', { id: 'dnd5e', skills: pruned });
+  assert.equal(store.getState().dnd.skills.stealth!.trainingStepId, null);
+  assert.equal(skillBreakdown(store.getState(), stealth).training, 0);
 });

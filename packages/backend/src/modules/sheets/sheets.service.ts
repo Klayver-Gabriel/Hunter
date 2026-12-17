@@ -7,6 +7,7 @@ import {
   STRUCTURED_LOGGER,
   SYSTEM_REPOSITORY_PORT,
   TASK_QUEUE_PORT,
+  type SharedSheetSummaryRecord,
   type SheetRecord,
   type SheetRepositoryPort,
   type SheetSummaryRecord,
@@ -131,6 +132,10 @@ export class SheetsService {
 
   list(owner: string): Promise<SheetSummaryRecord[]> {
     return this.repository.list(owner);
+  }
+
+  listShared(userId: string): Promise<SharedSheetSummaryRecord[]> {
+    return this.repository.listShared ? this.repository.listShared(userId) : Promise.resolve([]);
   }
 
   async get(owner: string, id: string): Promise<SheetRecord> {

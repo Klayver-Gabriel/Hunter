@@ -5,11 +5,10 @@ import { componentBreakdown } from './componentResults.js';
 export function skillBreakdown(character: Character, skill: { key: string }) {
   return componentBreakdown(character, `skill:${skill.key}`, {
     ability: 0,
-    proficiency: 0,
+    training: 0,
     external: 0,
     mastery: 0,
-    manual: 0,
-    profMultiplier: 0
+    manual: 0
   });
 }
 

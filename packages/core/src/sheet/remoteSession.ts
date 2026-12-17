@@ -18,12 +18,19 @@ export interface RemoteSheetEntry {
   campaignId?: string | null;
   ownerId?: string;
   canEdit?: boolean;
+  accessMode?: 'link';
+  sharePermission?: 'view' | 'edit';
 }
 
 export interface RemoteSheetApi {
   get(id: string): Promise<RemoteSheetEntry>;
+  getByShareToken?(token: string): Promise<RemoteSheetEntry>;
   create(input: { document: SheetDocument; key: string }): Promise<RemoteSheetEntry>;
   update(id: string, input: { document: SheetDocument; revision: number; mutation: string }): Promise<RemoteSheetEntry>;
+  updateByShareToken?(
+    token: string,
+    input: { document: SheetDocument; revision: number; mutation: string }
+  ): Promise<RemoteSheetEntry>;
   remove(id: string, input: { revision: number; mutation: string }): Promise<unknown>;
   dispose(): void;
 }
@@ -56,6 +63,7 @@ export interface RemoteSession {
   store: SheetStore;
   flush(): Promise<void>;
   open(id: string): Promise<void>;
+  openSharedLink(token: string): Promise<RemoteSheetEntry>;
   refreshOpen(): Promise<{ updated?: boolean; busy?: boolean; conflict?: boolean; revoked?: boolean; entry?: RemoteSheetEntry | null }>;
   create(raw: unknown, key?: string, options?: { copy?: boolean }): Promise<RemoteSheetEntry>;
   remove(): Promise<void>;
@@ -115,6 +123,7 @@ export function createRemoteSession({
   const currentDocument = (): SheetDocument => store.getPersistentDocument();
 
   let entry: RemoteSheetEntry | null = null;
+  let activeShareToken: string | null = null;
   let saved = documentSignature(currentDocument());
   let status: RemoteSessionStatus = 'empty';
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -143,7 +152,7 @@ export function createRemoteSession({
       paused = true;
       return 'expired';
     }
-    return err?.code === 'conflict' || err?.status === 404 ? 'conflict' : 'error';
+    return err?.code === 'conflict' || err?.status === 404 || err?.status === 410 ? 'conflict' : 'error';
   }
 
   const unsubscribe = store.subscribe((_, scope) => {
@@ -177,7 +186,9 @@ export function createRemoteSession({
         try {
           const result =
             pending.id !== undefined
-              ? await api.update(pending.id, pending.input)
+              ? activeShareToken && api.updateByShareToken
+                ? await api.updateByShareToken(activeShareToken, pending.input)
+                : await api.update(pending.id, pending.input)
               : await api.create(pending.input);
           if (disposed || paused) return;
           saved = documentSignature(pending.input.document);
@@ -231,7 +242,29 @@ export function createRemoteSession({
       if (dirty() || documentSignature(currentDocument()) !== before) {
         throw new Error('A ficha foi editada durante a abertura. Salve e tente novamente.');
       }
+      activeShareToken = null;
       activate(result);
+    } finally {
+      changing = false;
+      schedulePending();
+    }
+  }
+
+  async function openSharedLink(token: string): Promise<RemoteSheetEntry> {
+    if (!api.getByShareToken) {
+      throw new Error('Acesso por link indisponível nesta sessão.');
+    }
+    await flush();
+    const before = documentSignature(currentDocument());
+    changing = true;
+    try {
+      const result = await api.getByShareToken(token);
+      if (dirty() || documentSignature(currentDocument()) !== before) {
+        throw new Error('A ficha foi editada durante a abertura. Salve e tente novamente.');
+      }
+      activeShareToken = token;
+      activate(result);
+      return result;
     } finally {
       changing = false;
       schedulePending();
@@ -253,10 +286,14 @@ export function createRemoteSession({
       return { conflict: true };
     }
     const id = entry.id;
+    const shareToken = activeShareToken;
     const before = documentSignature(currentDocument());
     changing = true;
     try {
-      const result = await api.get(id);
+      const result =
+        shareToken && api.getByShareToken
+          ? await api.getByShareToken(shareToken)
+          : await api.get(id);
       if (entry?.id !== id) return { updated: false };
       if (dirty() || documentSignature(currentDocument()) !== before) {
         clearTimeout(timer);
@@ -267,9 +304,10 @@ export function createRemoteSession({
       return { updated: true, entry };
     } catch (error) {
       const err = error as { status?: number };
-      if (err?.status === 404 && entry?.id === id) {
+      if ((err?.status === 404 || err?.status === 410) && entry?.id === id) {
         clearTimeout(timer);
         entry = null;
+        activeShareToken = null;
         pending = null;
         sheetSystemProfile = null;
         store.setSystemProfiles(availableSystems);
@@ -379,6 +417,7 @@ export function createRemoteSession({
     store,
     flush,
     open,
+    openSharedLink,
     refreshOpen,
     create,
     remove,

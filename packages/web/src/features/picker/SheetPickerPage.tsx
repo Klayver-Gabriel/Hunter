@@ -10,6 +10,7 @@ import {
 import { useApp } from '../../context/AppContext.js';
 import type { SheetListItem } from '../../infrastructure/remoteApi.js';
 import { CampaignWorkspace } from './CampaignWorkspace.js';
+import { SkillTrainingStepsEditor } from '../rules/SkillTrainingStepsEditor.js';
 
 const PIX_KEY = '09590124356';
 
@@ -19,6 +20,7 @@ export const SheetPickerPage: React.FC = () => {
     account,
     remoteApi,
     remoteSheets,
+    sharedSheets,
     remoteSystems,
     remoteCampaigns,
     pickerFeedback,
@@ -334,6 +336,52 @@ export const SheetPickerPage: React.FC = () => {
             </div>
           </section>
 
+          {sharedSheets.length > 0 && (
+            <section className="picker-section" aria-labelledby="shared-sheets-heading">
+              <div className="picker-section__head">
+                <h2 id="shared-sheets-heading">Compartilhadas comigo</h2>
+              </div>
+              <div className="picker-grid" id="shared-picker-grid">
+                {sharedSheets.map(entry => {
+                  const title = entry.title || 'Sem título';
+                  return (
+                    <article className="picker-card" data-shared-sheet-id={entry.id} key={entry.id}>
+                      <div className="picker-card__visual">
+                        <span className="picker-card__portrait">
+                          <span className="picker-card__icon" aria-hidden="true">
+                            {title.trim().slice(0, 1).toUpperCase() || 'F'}
+                          </span>
+                          {entry.hasPortrait && (
+                            <img
+                              loading="lazy"
+                              alt=""
+                              src={`/api/sheets/${encodeURIComponent(entry.id)}/portrait`}
+                            />
+                          )}
+                        </span>
+                      </div>
+                      <span className="picker-card__details">
+                        <button
+                          type="button"
+                          className="picker-card__open"
+                          aria-label={`Abrir ficha compartilhada ${title}`}
+                          disabled={busy}
+                          onClick={() => void run(() => openRemoteSheet(entry.id))}
+                        >
+                          <strong>{title}</strong>
+                          <span className="picker-card__open-hint">
+                            {entry.ownerName} · {entry.campaignTitle} ·{' '}
+                            {entry.canEdit ? 'Pode editar' : 'Somente visualização'}
+                          </span>
+                        </button>
+                      </span>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           <CampaignWorkspace />
 
           <section
@@ -569,7 +617,16 @@ export const SheetPickerPage: React.FC = () => {
                 title: sysTitle,
                 config: {
                   ...advanced,
-                  skills: sysSkills.map(s => ({ ...s, name: s.name.trim(), bonus: Number(s.bonus) }))
+                  skills: sysSkills.map(s => ({
+                    ...s,
+                    name: s.name.trim(),
+                    bonus: Number(s.bonus),
+                    trainingSteps: (s.trainingSteps || []).map(step => ({
+                      id: step.id,
+                      name: step.name.trim(),
+                      bonus: Number(step.bonus)
+                    }))
+                  }))
                 }
               });
               const ok = await run(() => saveSystemProfile(next));
@@ -615,7 +672,13 @@ export const SheetPickerPage: React.FC = () => {
               onClick={() =>
                 setSysSkills(prev => [
                   ...prev,
-                  { key: uid('skill'), name: 'Nova perícia', ability: 'int', bonus: 0 }
+                  {
+                    key: uid('skill'),
+                    name: 'Nova perícia',
+                    ability: 'int',
+                    bonus: 0,
+                    trainingSteps: [{ id: uid('step'), name: 'Treinado', bonus: 2 }]
+                  }
                 ])
               }
             >
@@ -683,6 +746,24 @@ export const SheetPickerPage: React.FC = () => {
                 >
                   Remover
                 </button>
+                <SkillTrainingStepsEditor
+                  skillKey={skill.key}
+                  skillName={skill.name}
+                  steps={skill.trainingSteps || []}
+                  onChange={nextSteps =>
+                    setSysSkills(prev =>
+                      prev.map((s, i) => (i === idx ? { ...s, trainingSteps: nextSteps } : s))
+                    )
+                  }
+                  onApplyToAll={templateSteps =>
+                    setSysSkills(prev =>
+                      prev.map(s => ({
+                        ...s,
+                        trainingSteps: templateSteps.map(step => ({ ...step }))
+                      }))
+                    )
+                  }
+                />
               </div>
             ))}
           </div>

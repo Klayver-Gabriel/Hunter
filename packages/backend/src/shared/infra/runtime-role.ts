@@ -30,6 +30,9 @@ export async function configureRuntimeRole(db: pg.Pool | pg.Client, password: st
       'GRANT SELECT, INSERT, UPDATE, DELETE ON hunter_themes, hunter_theme_preferences, hunter_shared_themes TO hunter_runtime'
     );
     await db.query(
+      'GRANT SELECT, INSERT, UPDATE, DELETE ON hunter_sheet_shares, hunter_sheet_share_links TO hunter_runtime'
+    );
+    await db.query(
       'GRANT SELECT, INSERT, UPDATE, DELETE ON hunter_sessions, hunter_auth_flows, hunter_rate_limits TO hunter_runtime'
     );
     await db.query('COMMIT');

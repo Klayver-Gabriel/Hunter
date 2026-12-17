@@ -19,6 +19,7 @@ import { SystemsModule } from './modules/systems/systems.module.js';
 import { SheetsModule } from './modules/sheets/sheets.module.js';
 import { CampaignsModule } from './modules/campaigns/campaigns.module.js';
 import { ThemesModule } from './modules/themes/themes.module.js';
+import { SheetSharesModule } from './modules/sheet-shares/sheet-shares.module.js';
 
 export interface AppModuleOptions extends CoreInfraModuleOptions, AuthModuleOptions {
   webDistRoot?: string;
@@ -45,7 +46,8 @@ export class AppModule implements NestModule {
         SystemsModule,
         SheetsModule,
         CampaignsModule,
-        ThemesModule
+        ThemesModule,
+        SheetSharesModule
       ],
       providers: [
         SecurityMiddleware,

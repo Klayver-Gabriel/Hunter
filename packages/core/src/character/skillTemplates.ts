@@ -1,11 +1,20 @@
 import { ABILITIES, SKILLS, type AbilityKey } from './catalog.js';
-import type { Character } from './character.js';
+import type { Character, SkillState } from './character.js';
+
+export const MAX_TRAINING_STEPS_PER_SKILL = 10;
+
+export interface SkillTrainingStep {
+  id: string;
+  name: string;
+  bonus: number;
+}
 
 export interface SkillTemplateRow {
   key: string;
   name: string;
   ability: AbilityKey;
   bonus: number;
+  trainingSteps: SkillTrainingStep[];
 }
 
 export interface SkillTables {
@@ -27,13 +36,116 @@ const tormentaGroups: ReadonlyArray<readonly [AbilityKey, ReadonlyArray<readonly
   ['car', [['adestramento', 'Adestramento'], ['atuacao', 'Atuação'], ['diplomacia', 'Diplomacia'], ['enganacao', 'Enganação'], ['intimidacao', 'Intimidação'], ['jogatina', 'Jogatina']]]
 ];
 
+export function defaultTrainingStepsForTemplate(templateId: string): SkillTrainingStep[] {
+  if (templateId === 'dnd5e') {
+    return [
+      { id: 'proficient', name: 'Treinado', bonus: 2 },
+      { id: 'expertise', name: 'Especialista', bonus: 4 }
+    ];
+  }
+  return [{ id: 'trained', name: 'Treinado', bonus: 2 }];
+}
+
+export function validateTrainingSteps(steps: unknown): SkillTrainingStep[] {
+  if (!Array.isArray(steps) || steps.length > MAX_TRAINING_STEPS_PER_SKILL) {
+    throw new Error(`Cada perícia aceita até ${MAX_TRAINING_STEPS_PER_SKILL} etapas de treinamento.`);
+  }
+  const seenIds = new Set<string>();
+  const normalized: SkillTrainingStep[] = [];
+  for (const step of steps) {
+    if (!step || typeof step !== 'object' || Array.isArray(step)) {
+      throw new Error('Etapa de treinamento inválida.');
+    }
+    const candidate = step as Record<string, unknown>;
+    if (
+      typeof candidate.id !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,100}$/.test(candidate.id) ||
+      ['__proto__', 'constructor', 'prototype'].includes(candidate.id) ||
+      seenIds.has(candidate.id)
+    ) {
+      throw new Error('Identificador de etapa de treinamento inválido ou duplicado.');
+    }
+    if (typeof candidate.name !== 'string' || !candidate.name.trim() || candidate.name.trim().length > 80) {
+      throw new Error('Nome da etapa de treinamento deve conter de 1 a 80 caracteres.');
+    }
+    if (typeof candidate.bonus !== 'number' || !Number.isFinite(candidate.bonus)) {
+      throw new Error('Bônus da etapa de treinamento inválido.');
+    }
+    seenIds.add(candidate.id);
+    normalized.push({
+      id: candidate.id,
+      name: candidate.name.trim(),
+      bonus: candidate.bonus
+    });
+  }
+  return normalized;
+}
+
+export function normalizeTrainingSteps(steps: unknown, templateId: string): SkillTrainingStep[] {
+  if (steps === undefined) return defaultTrainingStepsForTemplate(templateId);
+  return validateTrainingSteps(steps);
+}
+
+export function resolveSkillTrainingStep(
+  skill: Pick<SkillTemplateRow, 'trainingSteps'> | { trainingSteps?: SkillTrainingStep[] },
+  state?: SkillState | null
+): SkillTrainingStep | null {
+  if (!state?.trainingStepId || !Array.isArray(skill.trainingSteps)) return null;
+  return skill.trainingSteps.find(step => step.id === state.trainingStepId) ?? null;
+}
+
+export function migrateLegacySkillState(raw: unknown, steps: SkillTrainingStep[]): SkillState {
+  if (raw == null) return { trainingStepId: null };
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Estado de perícia inválido.');
+  }
+  const candidate = raw as Record<string, unknown>;
+  if (Object.hasOwn(candidate, 'trainingStepId')) {
+    const stepId = candidate.trainingStepId;
+    if (stepId === null || stepId === '' || stepId === undefined) {
+      return { trainingStepId: null };
+    }
+    if (typeof stepId !== 'string') {
+      throw new Error('Estado de perícia inválido.');
+    }
+    return {
+      trainingStepId: steps.some(step => step.id === stepId) ? stepId : null
+    };
+  }
+  const hasExpertise = Boolean(candidate.expertise);
+  const hasProficient = Boolean(candidate.proficient || hasExpertise);
+  if (hasExpertise) {
+    const exact = steps.find(step => step.id === 'expertise' || step.id === 'expert');
+    if (exact) return { trainingStepId: exact.id };
+    if (steps.length >= 2) return { trainingStepId: steps[steps.length - 1]!.id };
+    return { trainingStepId: steps[0]?.id ?? null };
+  }
+  if (hasProficient) {
+    const exact = steps.find(step => step.id === 'proficient' || step.id === 'trained');
+    if (exact) return { trainingStepId: exact.id };
+    const positive = steps.find(step => step.bonus > 0);
+    return { trainingStepId: positive?.id ?? steps[0]?.id ?? null };
+  }
+  return { trainingStepId: null };
+}
+
 export function createSkillTables(): SkillTables {
   return {
     activeId: 'dnd5e',
     templates: {
-      dnd5e: SKILLS.map(skill => ({ ...skill, bonus: 0 })),
+      dnd5e: SKILLS.map(skill => ({
+        ...skill,
+        bonus: 0,
+        trainingSteps: defaultTrainingStepsForTemplate('dnd5e')
+      })),
       tormenta20: tormentaGroups.flatMap(([ability, skills]) =>
-        skills.map(([key, name]) => ({ key: `t20_${key}`, name, ability, bonus: 0 }))
+        skills.map(([key, name]) => ({
+          key: `t20_${key}`,
+          name,
+          ability,
+          bonus: 0,
+          trainingSteps: defaultTrainingStepsForTemplate('tormenta20')
+        }))
       )
     }
   };
@@ -92,6 +204,9 @@ export function validateSkillTables(tables: unknown): SkillTables {
       if (typeof typedRow.bonus !== 'number' || !Number.isFinite(typedRow.bonus)) {
         throw new Error('Bônus de perícia inválido.');
       }
+      if (typedRow.trainingSteps !== undefined) {
+        validateTrainingSteps(typedRow.trainingSteps);
+      }
       keys.add(typedRow.key as string);
     }
   }
@@ -110,14 +225,12 @@ export function allSkills(character: Pick<Character, 'skillTables'>): SkillTempl
 export function initializeSkillTables(character: Character): void {
   character.skillTables ??= createSkillTables();
   validateSkillTables(character.skillTables);
-  for (const skill of allSkills(character)) {
-    const existing = character.dnd.skills[skill.key];
-    const state = existing ?? (character.dnd.skills[skill.key] = { proficient: false, expertise: false });
-    if (typeof state !== 'object' || Array.isArray(state)) {
-      throw new Error('Estado de perícia inválido.');
+  for (const [templateId, rows] of Object.entries(character.skillTables.templates)) {
+    for (const skill of rows) {
+      skill.trainingSteps = normalizeTrainingSteps(skill.trainingSteps, templateId);
+      const existing = character.dnd.skills[skill.key];
+      character.dnd.skills[skill.key] = migrateLegacySkillState(existing, skill.trainingSteps);
     }
-    state.expertise = Boolean(state.expertise);
-    state.proficient = Boolean(state.proficient || state.expertise);
   }
 }
 
@@ -127,7 +240,10 @@ export function saveSkillTemplate(character: Character, id: string, skills: Skil
     throw new Error('Tabela de perícias inexistente.');
   }
   const tables = structuredClone(character.skillTables);
-  tables.templates[id] = structuredClone(skills);
+  tables.templates[id] = structuredClone(skills).map(skill => ({
+    ...skill,
+    trainingSteps: normalizeTrainingSteps(skill.trainingSteps, id)
+  }));
   validateSkillTables(tables);
   for (const skill of tables.templates[id] ?? []) skill.name = skill.name.trim();
   const previous = character.skillTables.templates[id] ?? [];
