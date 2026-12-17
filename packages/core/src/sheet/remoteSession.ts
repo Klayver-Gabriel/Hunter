@@ -280,12 +280,9 @@ export function createRemoteSession({
   }> {
     if (!entry?.id) return { updated: false };
     if (running || changing) return { busy: true };
-    if (dirty()) {
-      clearTimeout(timer);
-      report('conflict');
-      return { conflict: true };
-    }
     const id = entry.id;
+    const currentRevision = entry.revision;
+    const currentCanEdit = Boolean(entry.canEdit);
     const shareToken = activeShareToken;
     const before = documentSignature(currentDocument());
     changing = true;
@@ -295,6 +292,9 @@ export function createRemoteSession({
           ? await api.getByShareToken(shareToken)
           : await api.get(id);
       if (entry?.id !== id) return { updated: false };
+      if (result.revision === currentRevision && Boolean(result.canEdit) === currentCanEdit) {
+        return { updated: false, entry };
+      }
       if (dirty() || documentSignature(currentDocument()) !== before) {
         clearTimeout(timer);
         report('conflict');

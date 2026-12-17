@@ -235,6 +235,34 @@ test('edits during opening a remote sheet are never discarded', async () => {
   }
 });
 
+test('refreshOpen ignores same-revision SSE echo while local edits are pending, but flags newer revisions as conflict', async () => {
+  let serverRevision = 1;
+  const { session } = fixture({
+    async get(id) {
+      return { id, revision: serverRevision, document: emptyDocument(), canEdit: true };
+    },
+    async update(id, input) {
+      serverRevision = input.revision + 1;
+      return { id, revision: serverRevision, document: input.document, canEdit: true };
+    }
+  });
+  try {
+    await session.open('sheet-1');
+    session.store.dispatch('setField', { path: 'info.name', value: 'Edição local' });
+    const sameRev = await session.refreshOpen();
+    assert.equal(sameRev.conflict, undefined);
+    assert.equal(sameRev.updated, false);
+    assert.equal(session.getStatus(), 'pending');
+
+    serverRevision = 2;
+    const newerRev = await session.refreshOpen();
+    assert.equal(newerRev.conflict, true);
+    assert.equal(session.getStatus(), 'conflict');
+  } finally {
+    session.dispose();
+  }
+});
+
 test('API pins account identity, aborts pending requests, and never stores tokens in browser storage', async () => {
   const requests: Array<{ headers?: Record<string, string> }> = [];
   const api = createRemoteApi({

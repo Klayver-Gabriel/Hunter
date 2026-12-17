@@ -558,15 +558,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       themeManager.setRemote(api, acc.user.name);
       void themeManager.hydrateRemote().catch(() => {});
 
-      const syncLiveState = async (event?: { type?: string; id?: string }) => {
+      const syncLiveState = async (event?: { type?: string; id?: string; revision?: number }) => {
         await refreshRemote();
         const entry = session.getEntry();
+        if (!entry) return;
         if (
-          entry &&
-          (!event ||
-            event.type === 'campaign.changed' ||
-            event.type === 'campaign.deleted' ||
-            (event.id === entry.id && (event.type === 'sheet.updated' || event.type === 'sheet.deleted')))
+          event?.type === 'sheet.updated' &&
+          event.id === entry.id &&
+          typeof event.revision === 'number' &&
+          entry.revision >= event.revision
+        ) {
+          return;
+        }
+        if (
+          !event ||
+          event.type === 'campaign.changed' ||
+          event.type === 'campaign.deleted' ||
+          (event.id === entry.id && (event.type === 'sheet.updated' || event.type === 'sheet.deleted'))
         ) {
           const result = await session.refreshOpen();
           if (result.revoked) {
