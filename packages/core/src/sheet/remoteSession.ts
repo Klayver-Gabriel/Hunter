@@ -91,6 +91,10 @@ export function emptyDocument(
   character.systemOverrides = {};
   character.skillTables = { activeId: system.id, templates: { [system.id]: structuredClone(system.config.skills) } };
   character.calculations = structuredClone(system.config.calculations);
+  const leveling = character.calculations?.leveling;
+  if (leveling && leveling.mode === 'stepped') {
+    character.info.level = leveling.startValue ?? leveling.minValue;
+  }
   character.attributes = { ...system.config.attributes.values };
   character.resources = structuredClone(system.config.resources);
   return {

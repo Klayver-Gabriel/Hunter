@@ -4,6 +4,7 @@ import {
   ARMOR_SLOTS,
   WEAPON_ICONS,
   displayName,
+  isComponentHidden,
   signed,
   type Armor,
   type Weapon
@@ -27,16 +28,18 @@ export const LibraryPage: React.FC = () => {
         { key: 'damageDice', label: 'Dano (ex.: 2d6)', type: 'text' },
         {
           key: 'ability',
-          label: 'Atributo do ataque',
+          label: `Atributo de ${label('attack:bonus', 'Ataque')}`,
           type: 'select',
-          options: ABILITIES.map(item => ({
+          options: ABILITIES.filter(
+            item => item.key === weapon?.ability || !isComponentHidden(c, appearance, `attribute:${item.key}`)
+          ).map(item => ({
             value: item.key,
             label: label(`attribute:${item.key}`, `${item.short} — ${item.label}`)
           }))
         },
         {
           key: 'proficient',
-          label: 'Usa proficiência?',
+          label: `Usa ${label('indicator:proficiency', 'proficiência')}?`,
           type: 'select',
           options: [
             { value: 'true', label: 'Sim' },
@@ -67,12 +70,14 @@ export const LibraryPage: React.FC = () => {
           key: 'slot',
           label: 'Peça',
           type: 'select',
-          options: ARMOR_SLOTS.map(slot => ({
+          options: ARMOR_SLOTS.filter(
+            slot => slot.key === item?.slot || !isComponentHidden(c, appearance, `armor:${slot.key}`)
+          ).map(slot => ({
             value: slot.key,
             label: label(`armor:${slot.key}`, slot.label)
           }))
         },
-        { key: 'acBonus', label: 'Bônus de CA', type: 'number' },
+        { key: 'acBonus', label: `Bônus de ${label('metric:armor', 'CA')}`, type: 'number' },
         { key: 'resistances', label: 'Resistências', type: 'text' },
         { key: 'skills', label: 'Skills', type: 'textarea', rows: 3 },
         { key: 'slots', label: 'Slots (ex.: 2-1-1)', type: 'text' },

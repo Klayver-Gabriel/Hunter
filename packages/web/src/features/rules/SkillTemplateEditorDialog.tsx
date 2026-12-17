@@ -3,6 +3,7 @@ import {
   ABILITIES,
   SKILL_TEMPLATES,
   displayName,
+  isComponentHidden,
   uid,
   type AbilityKey,
   type SkillTemplateRow
@@ -112,9 +113,11 @@ export const SkillTemplateEditorDialog: React.FC = () => {
                     setRows(prev => prev.map((r, i) => (i === index ? { ...r, ability: val } : r)));
                   }}
                 >
-                  {ABILITIES.map(a => (
+                  {ABILITIES.filter(
+                    a => a.key === skill.ability || !isComponentHidden(doc.character, doc.sheetAppearance, `attribute:${a.key}`)
+                  ).map(a => (
                     <option key={a.key} value={a.key}>
-                      {a.label}
+                      {displayName(doc.character, doc.sheetAppearance, `attribute:${a.key}`, a.label)}
                     </option>
                   ))}
                 </select>

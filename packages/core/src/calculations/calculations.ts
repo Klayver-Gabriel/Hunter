@@ -11,6 +11,181 @@ export interface AttributeModifierConfig {
   formula?: string;
 }
 
+export type LevelingMode = 'standard' | 'stepped' | 'none';
+
+export interface LevelingConfig {
+  mode: LevelingMode;
+  label: string;
+  unit?: string;
+  minValue: number;
+  maxValue: number;
+  step: number;
+  startValue?: number;
+  maxEffectiveLevel?: number;
+  showSeal?: boolean;
+  showRank?: boolean;
+}
+
+export interface ResolvedLevelingConfig {
+  mode: LevelingMode;
+  label: string;
+  unit: string;
+  minValue: number;
+  maxValue: number;
+  step: number;
+  startValue: number;
+  maxEffectiveLevel: number;
+  showSeal: boolean;
+  showRank: boolean;
+}
+
+export const DEFAULT_LEVELING_CONFIG: Readonly<ResolvedLevelingConfig> = Object.freeze({
+  mode: 'standard',
+  label: 'Nível',
+  unit: '',
+  minValue: 1,
+  maxValue: 20,
+  step: 1,
+  startValue: 1,
+  maxEffectiveLevel: 20,
+  showSeal: true,
+  showRank: true
+});
+
+export function normalizeLevelingConfig(raw: unknown): LevelingConfig {
+  if (raw == null) return { ...DEFAULT_LEVELING_CONFIG };
+  if (!isObj(raw)) throw new Error('Configuração de sistema de nível inválida.');
+  const mode = raw.mode;
+  if (mode !== 'standard' && mode !== 'stepped' && mode !== 'none') {
+    throw new Error('Modo de progressão de nível inválido.');
+  }
+  const label =
+    typeof raw.label === 'string' && raw.label.trim().length > 0
+      ? raw.label.trim().slice(0, 40)
+      : mode === 'stepped'
+        ? 'NEX'
+        : 'Nível';
+  const unit =
+    typeof raw.unit === 'string' ? raw.unit.trim().slice(0, 8) : '';
+
+  if (mode === 'none') {
+    return {
+      mode: 'none',
+      label,
+      ...(unit ? { unit } : {}),
+      minValue: 1,
+      maxValue: 1,
+      step: 1,
+      startValue: 1,
+      maxEffectiveLevel: 1,
+      showSeal: raw.showSeal === true,
+      showRank: raw.showRank === true
+    };
+  }
+
+  const minValue = Number(raw.minValue ?? (mode === 'stepped' ? 0 : 1));
+  const maxValue = Number(raw.maxValue ?? (mode === 'stepped' ? 99 : 20));
+  const step = Number(raw.step ?? (mode === 'stepped' ? 5 : 1));
+  const startValue = Number(raw.startValue ?? (mode === 'stepped' ? 5 : minValue));
+  const maxEffectiveLevel = Number(raw.maxEffectiveLevel ?? 20);
+
+  if (!Number.isFinite(minValue) || minValue < 0 || minValue > 100000) {
+    throw new Error('Valor mínimo de nível inválido.');
+  }
+  if (!Number.isFinite(maxValue) || maxValue < minValue || maxValue > 100000) {
+    throw new Error('Valor máximo de nível deve ser maior ou igual ao mínimo.');
+  }
+  if (!Number.isFinite(step) || step <= 0 || step > 10000) {
+    throw new Error('Intervalo por nível (passo) deve ser maior que zero.');
+  }
+  if (!Number.isFinite(startValue) || startValue < minValue || startValue > maxValue) {
+    throw new Error('Valor inicial do 1º nível deve estar entre o mínimo e o máximo.');
+  }
+  if (!Number.isInteger(maxEffectiveLevel) || maxEffectiveLevel < 1 || maxEffectiveLevel > 100) {
+    throw new Error('Limite máximo de patamares efetivos deve ser um inteiro entre 1 e 100.');
+  }
+
+  return {
+    mode,
+    label,
+    ...(unit ? { unit } : {}),
+    minValue,
+    maxValue,
+    step: mode === 'standard' ? 1 : step,
+    startValue: mode === 'standard' ? minValue : startValue,
+    maxEffectiveLevel,
+    showSeal: raw.showSeal !== false,
+    showRank: raw.showRank !== false
+  };
+}
+
+export function resolveLevelingConfig(config?: LevelingConfig | null): ResolvedLevelingConfig {
+  if (!config) return { ...DEFAULT_LEVELING_CONFIG };
+  const mode = config.mode ?? 'standard';
+  if (mode === 'none') {
+    return {
+      mode: 'none',
+      label: config.label?.trim() || 'Nível',
+      unit: config.unit?.trim() || '',
+      minValue: 1,
+      maxValue: 1,
+      step: 1,
+      startValue: 1,
+      maxEffectiveLevel: 1,
+      showSeal: config.showSeal === true,
+      showRank: config.showRank === true
+    };
+  }
+  const minValue = Number.isFinite(config.minValue) ? config.minValue : mode === 'stepped' ? 0 : 1;
+  const maxValue = Number.isFinite(config.maxValue)
+    ? Math.max(minValue, config.maxValue)
+    : mode === 'stepped'
+      ? 99
+      : 20;
+  const step = mode === 'standard' ? 1 : Math.max(1, Number(config.step) || 5);
+  const startValue =
+    mode === 'standard'
+      ? minValue
+      : Number.isFinite(config.startValue)
+        ? Math.max(minValue, Math.min(maxValue, config.startValue!))
+        : minValue;
+  const maxEffectiveLevel = Math.max(1, Math.min(100, Math.floor(Number(config.maxEffectiveLevel) || 20)));
+  return {
+    mode,
+    label: config.label?.trim() || (mode === 'stepped' ? 'NEX' : 'Nível'),
+    unit: config.unit?.trim() || '',
+    minValue,
+    maxValue,
+    step,
+    startValue,
+    maxEffectiveLevel,
+    showSeal: config.showSeal !== false,
+    showRank: config.showRank !== false
+  };
+}
+
+export function maxEffectiveLevelFor(config?: LevelingConfig | null): number {
+  return resolveLevelingConfig(config).maxEffectiveLevel;
+}
+
+export function computeEffectiveLevel(rawValue: unknown, config?: LevelingConfig | null): number {
+  const resolved = resolveLevelingConfig(config);
+  if (resolved.mode === 'none') return 1;
+  const numeric = Number(rawValue);
+  if (resolved.mode === 'standard') {
+    const val = Number.isFinite(numeric) ? Math.floor(numeric) : resolved.minValue;
+    const clamped = Math.max(resolved.minValue, Math.min(resolved.maxValue, val));
+    const offset = clamped - resolved.minValue + 1;
+    return Math.max(1, Math.min(resolved.maxEffectiveLevel, offset));
+  }
+  // Stepped mode (e.g. Ordem Paranormal NEX: startValue=5, step=5 => 5->1, 10->2, 15->3...)
+  const val = Number.isFinite(numeric) ? numeric : resolved.startValue;
+  const clamped = Math.max(resolved.minValue, Math.min(resolved.maxValue, val));
+  if (clamped < resolved.startValue) return 1;
+  const tier = Math.floor((clamped - resolved.startValue) / resolved.step) + 1;
+  return Math.max(1, Math.min(resolved.maxEffectiveLevel, tier));
+}
+
 export const DEFAULT_ATTRIBUTE_MODIFIER: Readonly<AttributeModifierConfig> = Object.freeze({ mode: 'dnd5e' });
 
 export function normalizeAttributeModifier(raw: unknown): AttributeModifierConfig {
@@ -111,12 +286,31 @@ export interface SpellcastingConfig {
   base?: number;
 }
 
+export interface CalculationPresetVitality {
+  hitDie?: string;
+  firstLevelFormula?: string;
+  laterLevelFormula?: string;
+}
+
+export interface CalculationPreset {
+  id: string;
+  name: string;
+  description?: string;
+  className?: string;
+  rules: Record<string, CalculationRule>;
+  targetNames?: Record<string, string>;
+  vitality?: CalculationPresetVitality;
+}
+
 export interface CalculationsConfig {
   rules: Record<string, CalculationRule>;
   characteristics: CustomCharacteristic[];
   spellcasting: SpellcastingConfig;
   rolls?: Record<string, RollConfig>;
   attributeModifier?: AttributeModifierConfig;
+  leveling?: LevelingConfig;
+  presets?: CalculationPreset[];
+  activePresetId?: string | null;
 }
 
 export type TemporalEventKind = 'turn' | 'round' | 'rest';
@@ -163,6 +357,157 @@ const finite = (value: unknown): value is number => typeof value === 'number' &&
 const expression = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0 && value.length <= 2000;
 
+const MAX_CALCULATION_PRESETS = 50;
+const PRESET_ID_RE = /^[a-zA-Z0-9_-]{1,100}$/;
+
+function validateCalculationRuleShape(id: string, rule: unknown, maxProgLevel: number): void {
+  if (!isObj(rule) || !['default', 'manual', 'formula', 'progression'].includes(rule.mode as string)) {
+    throw new Error(`Modo inválido: ${id}.`);
+  }
+  if (Object.hasOwn(rule, 'nonNegative') && typeof rule.nonNegative !== 'boolean') {
+    throw new Error(`Não negativo inválido: ${id}.`);
+  }
+  if (rule.value != null && !finite(rule.value)) throw new Error(`Valor manual inválido: ${id}.`);
+  if (rule.mode === 'manual' && id !== 'spellcasting' && !/^(attribute|resource|characteristic):/.test(id) && !finite(rule.value)) {
+    throw new Error(`Valor manual ausente: ${id}.`);
+  }
+  if (rule.mode === 'formula' && !expression(rule.formula)) throw new Error(`Fórmula vazia ou muito longa: ${id}.`);
+  if (rule.mode === 'progression') {
+    if (!expression(rule.initial) || !expression(rule.gain) || !['current', 'recorded'].includes(rule.policy as string) || !Array.isArray(rule.bonuses)) {
+      throw new Error(`Progressão inválida: ${id}.`);
+    }
+    const levels = new Set<number>();
+    for (const bonus of rule.bonuses) {
+      if (!isObj(bonus) || !Number.isInteger(bonus.level) || (bonus.level as number) < 1 || (bonus.level as number) > maxProgLevel || levels.has(bonus.level as number) || !expression(bonus.formula)) {
+        throw new Error(`Bônus de nível inválido: ${id}.`);
+      }
+      levels.add(bonus.level as number);
+    }
+    if (rule.history != null) {
+      const h = rule.history;
+      if (!isObj(h) || !Number.isInteger(h.anchorLevel) || (h.anchorLevel as number) < 1 || (h.anchorLevel as number) > maxProgLevel || !finite(h.anchorValue) || !isObj(h.gains)) {
+        throw new Error(`Histórico inválido: ${id}.`);
+      }
+      const anchorLevel = h.anchorLevel as number;
+      const gains = h.gains as Record<string, unknown>;
+      for (const [lvl, value] of Object.entries(gains)) {
+        if (!/^\d+$/.test(lvl) || Number(lvl) <= anchorLevel || Number(lvl) > maxProgLevel || !finite(value)) {
+          throw new Error(`Ganho histórico inválido: ${id}.`);
+        }
+      }
+      const maxGainLvl = Math.max(anchorLevel, ...Object.keys(gains).map(Number));
+      for (let at = anchorLevel + 1; at <= maxGainLvl; at++) {
+        if (!Object.hasOwn(gains, at)) throw new Error(`Histórico incompleto: ${id}.`);
+      }
+    }
+  }
+  for (const key of ['min', 'max'] as const) {
+    if (rule[key] != null && !finite(rule[key])) throw new Error(`Limite inválido: ${id}.`);
+  }
+  if (rule.min != null && rule.max != null && (rule.min as number) > (rule.max as number)) {
+    throw new Error(`Mínimo maior que máximo: ${id}.`);
+  }
+}
+
+export function validateCalculationPreset(raw: unknown, maxProgLevel = 20): CalculationPreset {
+  if (!isObj(raw)) throw new Error('Preset de cálculo inválido.');
+  if (
+    typeof raw.id !== 'string' ||
+    !PRESET_ID_RE.test(raw.id) ||
+    ['__proto__', 'constructor', 'prototype'].includes(raw.id)
+  ) {
+    throw new Error('Identificador de preset de cálculo inválido.');
+  }
+  if (typeof raw.name !== 'string' || !raw.name.trim() || raw.name.trim().length > 120) {
+    throw new Error('Informe um nome válido para o preset de cálculo.');
+  }
+  if (!isObj(raw.rules)) {
+    throw new Error(`Regras inválidas no preset "${raw.name.trim()}".`);
+  }
+  const normalizedRules: Record<string, CalculationRule> = {};
+  for (const [targetId, rule] of Object.entries(raw.rules)) {
+    if (['__proto__', 'constructor', 'prototype'].includes(targetId) || !targetId.trim() || targetId.length > 120) {
+      throw new Error(`Alvo inválido no preset "${raw.name.trim()}".`);
+    }
+    validateCalculationRuleShape(targetId, rule, maxProgLevel);
+    const typed = rule as CalculationRule;
+    const bounds: Partial<CalculationRule> = {
+      ...(typed.min != null ? { min: typed.min } : {}),
+      ...(typed.max != null ? { max: typed.max } : {}),
+      ...(typed.nonNegative != null ? { nonNegative: typed.nonNegative } : {})
+    };
+    if (typed.mode === 'default') {
+      normalizedRules[targetId] = { mode: 'default', ...bounds };
+    } else if (typed.mode === 'manual') {
+      normalizedRules[targetId] = { mode: 'manual', ...(typed.value != null ? { value: typed.value } : {}), ...bounds };
+    } else if (typed.mode === 'formula') {
+      normalizedRules[targetId] = { mode: 'formula', formula: typed.formula, ...bounds };
+    } else {
+      normalizedRules[targetId] = {
+        mode: 'progression',
+        initial: typed.initial,
+        gain: typed.gain,
+        policy: typed.policy,
+        bonuses: structuredClone(typed.bonuses || []),
+        ...bounds
+      };
+    }
+  }
+
+  let vitality: CalculationPresetVitality | undefined;
+  if (raw.vitality !== undefined) {
+    if (!isObj(raw.vitality)) throw new Error(`Configuração de vitalidade inválida no preset "${raw.name.trim()}".`);
+    const v: CalculationPresetVitality = {};
+    if (raw.vitality.hitDie !== undefined && String(raw.vitality.hitDie).trim()) {
+      v.hitDie = String(raw.vitality.hitDie).trim().slice(0, 20);
+    }
+    if (raw.vitality.firstLevelFormula !== undefined && String(raw.vitality.firstLevelFormula).trim()) {
+      if (!expression(raw.vitality.firstLevelFormula)) {
+        throw new Error(`Fórmula de 1º nível inválida no preset "${raw.name.trim()}".`);
+      }
+      v.firstLevelFormula = String(raw.vitality.firstLevelFormula).trim();
+    }
+    if (raw.vitality.laterLevelFormula !== undefined && String(raw.vitality.laterLevelFormula).trim()) {
+      if (!expression(raw.vitality.laterLevelFormula)) {
+        throw new Error(`Fórmula de níveis seguintes inválida no preset "${raw.name.trim()}".`);
+      }
+      v.laterLevelFormula = String(raw.vitality.laterLevelFormula).trim();
+    }
+    if (Object.keys(v).length > 0) vitality = v;
+  }
+
+  const description =
+    typeof raw.description === 'string' && raw.description.trim()
+      ? raw.description.trim().slice(0, 300)
+      : undefined;
+  const className =
+    typeof raw.className === 'string' && raw.className.trim()
+      ? raw.className.trim().slice(0, 120)
+      : undefined;
+
+  let targetNames: Record<string, string> | undefined;
+  if (isObj(raw.targetNames)) {
+    const cleanedNames: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw.targetNames)) {
+      if (['__proto__', 'constructor', 'prototype'].includes(k)) continue;
+      if (typeof v === 'string' && v.trim()) {
+        cleanedNames[k] = v.trim().slice(0, 120);
+      }
+    }
+    if (Object.keys(cleanedNames).length > 0) targetNames = cleanedNames;
+  }
+
+  return {
+    id: raw.id,
+    name: raw.name.trim(),
+    ...(description ? { description } : {}),
+    ...(className ? { className } : {}),
+    rules: normalizedRules,
+    ...(targetNames ? { targetNames } : {}),
+    ...(vitality ? { vitality } : {})
+  };
+}
+
 export function validateCalculations(c: Character): Character {
   const config = c.calculations;
   if (!isObj(config) || !isObj(config.rules) || !Array.isArray(config.characteristics)) {
@@ -184,55 +529,35 @@ export function validateCalculations(c: Character): Character {
     }
     ids.add(item.id);
   }
+  if (config.leveling !== undefined) {
+    config.leveling = normalizeLevelingConfig(config.leveling);
+  }
+  const maxProgLevel = Math.max(20, maxEffectiveLevelFor(config.leveling));
   const targets = new Set(targetIds(c));
   for (const [id, rule] of Object.entries(config.rules)) {
     if (!targets.has(id)) throw new Error(`Característica removida ou desconhecida: ${id}.`);
-    if (!isObj(rule) || !['default', 'manual', 'formula', 'progression'].includes(rule.mode as string)) {
-      throw new Error(`Modo inválido: ${id}.`);
+    validateCalculationRuleShape(id, rule, maxProgLevel);
+  }
+  if (config.presets !== undefined) {
+    if (!Array.isArray(config.presets) || config.presets.length > MAX_CALCULATION_PRESETS) {
+      throw new Error(`Cada sistema aceita no máximo ${MAX_CALCULATION_PRESETS} presets de cálculo.`);
     }
-    if (Object.hasOwn(rule, 'nonNegative') && typeof rule.nonNegative !== 'boolean') {
-      throw new Error(`Não negativo inválido: ${id}.`);
-    }
-    if (rule.value != null && !finite(rule.value)) throw new Error(`Valor manual inválido: ${id}.`);
-    if (rule.mode === 'manual' && id !== 'spellcasting' && !/^(attribute|resource|characteristic):/.test(id) && !finite(rule.value)) {
-      throw new Error(`Valor manual ausente: ${id}.`);
-    }
-    if (rule.mode === 'formula' && !expression(rule.formula)) throw new Error(`Fórmula vazia ou muito longa: ${id}.`);
-    if (rule.mode === 'progression') {
-      if (!expression(rule.initial) || !expression(rule.gain) || !['current', 'recorded'].includes(rule.policy as string) || !Array.isArray(rule.bonuses)) {
-        throw new Error(`Progressão inválida: ${id}.`);
+    const seenPresets = new Set<string>();
+    const normalizedPresets: CalculationPreset[] = [];
+    for (const rawPreset of config.presets) {
+      const preset = validateCalculationPreset(rawPreset, maxProgLevel);
+      if (seenPresets.has(preset.id)) {
+        throw new Error('Identificador de preset de cálculo duplicado.');
       }
-      const levels = new Set<number>();
-      for (const bonus of rule.bonuses) {
-        if (!isObj(bonus) || !Number.isInteger(bonus.level) || (bonus.level as number) < 1 || (bonus.level as number) > 20 || levels.has(bonus.level as number) || !expression(bonus.formula)) {
-          throw new Error(`Bônus de nível inválido: ${id}.`);
-        }
-        levels.add(bonus.level as number);
-      }
-      if (rule.history != null) {
-        const h = rule.history;
-        if (!isObj(h) || !Number.isInteger(h.anchorLevel) || (h.anchorLevel as number) < 1 || (h.anchorLevel as number) > 20 || !finite(h.anchorValue) || !isObj(h.gains)) {
-          throw new Error(`Histórico inválido: ${id}.`);
-        }
-        const anchorLevel = h.anchorLevel as number;
-        const gains = h.gains as Record<string, unknown>;
-        for (const [lvl, value] of Object.entries(gains)) {
-          if (!/^\d+$/.test(lvl) || Number(lvl) <= anchorLevel || Number(lvl) > 20 || !finite(value)) {
-            throw new Error(`Ganho histórico inválido: ${id}.`);
-          }
-        }
-        const maxGainLvl = Math.max(anchorLevel, ...Object.keys(gains).map(Number));
-        for (let at = anchorLevel + 1; at <= maxGainLvl; at++) {
-          if (!Object.hasOwn(gains, at)) throw new Error(`Histórico incompleto: ${id}.`);
-        }
-      }
+      seenPresets.add(preset.id);
+      normalizedPresets.push(preset);
     }
-    for (const key of ['min', 'max'] as const) {
-      if (rule[key] != null && !finite(rule[key])) throw new Error(`Limite inválido: ${id}.`);
+    config.presets = normalizedPresets;
+    if (config.activePresetId && !seenPresets.has(config.activePresetId)) {
+      config.activePresetId = null;
     }
-    if (rule.min != null && rule.max != null && (rule.min as number) > (rule.max as number)) {
-      throw new Error(`Mínimo maior que máximo: ${id}.`);
-    }
+  } else if (config.activePresetId != null) {
+    config.activePresetId = null;
   }
   if (config.rolls !== undefined) {
     if (!isObj(config.rolls)) throw new Error('Configuração de rolagens inválida.');

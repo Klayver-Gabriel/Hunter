@@ -1,8 +1,10 @@
 import { ATTRS, type Character } from '../character/character.js';
 import type { AbilityKey } from '../character/catalog.js';
 import {
+  computeEffectiveLevel,
   createCalculations,
   effectiveAttributeModifier,
+  maxEffectiveLevelFor,
   referenceFor,
   targetIds,
   type ProgressionHistory
@@ -41,7 +43,7 @@ export interface CharacterCalculationResult {
 const cache = new WeakMap<Character, CharacterCalculationResult>();
 
 export function characterLevel(c: Character): number {
-  return Math.max(1, Math.min(20, Number(c.info.level) || 1));
+  return computeEffectiveLevel(c.info.level, c.calculations?.leveling);
 }
 
 export function baseValue(c: Character, id: string): number | undefined {
@@ -96,6 +98,7 @@ export function calculateCharacter(
       NIVEL: lvl,
       NIVEL_FINAL: lvl,
       NIVEL_AVALIADO: atLevel,
+      NIVEL_BRUTO: Number.isFinite(Number(c.info.level)) ? Number(c.info.level) : lvl,
       BONUS_DT: config.spellcasting.bonus,
       ...(spell ? { CIRCULO: spell.circle ?? NaN, BONUS_MAGIA: spell.dt?.bonus ?? 0 } : {}),
       ...extra
@@ -178,8 +181,9 @@ export function calculateCharacter(
           return total;
         };
         if (validateRules) {
+          const maxEvalLvl = maxEffectiveLevelFor(config.leveling);
           formula(rule.initial || '', 1, {}, id);
-          for (let at = 2; at <= 20; at++) formula(rule.gain || '', at, {}, id);
+          for (let at = 2; at <= maxEvalLvl; at++) formula(rule.gain || '', at, {}, id);
           (rule.bonuses || []).forEach(b => formula(b.formula, b.level, {}, id));
         }
         if (rule.policy === 'recorded') {

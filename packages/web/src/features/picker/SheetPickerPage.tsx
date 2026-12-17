@@ -30,7 +30,9 @@ export const SheetPickerPage: React.FC = () => {
     createSystemProfile,
     saveSystemProfile,
     duplicateSystemProfile,
-    deleteSystemProfile
+    deleteSystemProfile,
+    exportSystemProfileFile,
+    importSystemProfileFile
   } = useApp();
 
   const [selectedNewSystem, setSelectedNewSystem] = useState('dnd5e');
@@ -47,6 +49,7 @@ export const SheetPickerPage: React.FC = () => {
 
   // Visual system builder dialog (create & edit)
   const [builderMode, setBuilderMode] = useState<SystemBuilderMode | null>(null);
+  const systemImportRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (remoteSystems.length > 0 && !remoteSystems.some(s => s.id === selectedNewSystem)) {
@@ -411,15 +414,41 @@ export const SheetPickerPage: React.FC = () => {
                 <span className="sheet-eyebrow">Biblioteca da conta</span>
                 <h2 id="system-library-title">Sistemas de jogo</h2>
               </div>
-              <button
-                type="button"
-                className="btn btn--primary"
-                id="system-create"
-                disabled={busy}
-                onClick={() => setBuilderMode({ kind: 'create' })}
-              >
-                + Criar sistema
-              </button>
+              <div className="btn-row">
+                <input
+                  ref={systemImportRef}
+                  type="file"
+                  accept="application/json,.json"
+                  hidden
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    void run(async () => {
+                      const created = await importSystemProfileFile(file);
+                      return { message: `Template "${created.title}" importado para sua conta.` };
+                    });
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  id="system-import"
+                  disabled={busy}
+                  onClick={() => systemImportRef.current?.click()}
+                >
+                  Importar (.json)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  id="system-create"
+                  disabled={busy}
+                  onClick={() => setBuilderMode({ kind: 'create' })}
+                >
+                  + Criar sistema
+                </button>
+              </div>
             </header>
             <p>Perícias, cálculos, atributos, recursos e aparência compartilhados pelas fichas vinculadas.</p>
             <div id="system-list">
@@ -442,6 +471,17 @@ export const SheetPickerPage: React.FC = () => {
                         onClick={() => openSystemEditor(system)}
                       >
                         Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        disabled={busy}
+                        onClick={() => {
+                          exportSystemProfileFile(system);
+                          setPickerFeedback(`Template "${system.title}" exportado (.json).`);
+                        }}
+                      >
+                        Exportar
                       </button>
                       <button
                         type="button"

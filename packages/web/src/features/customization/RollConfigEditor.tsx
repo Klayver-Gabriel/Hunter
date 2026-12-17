@@ -2,7 +2,10 @@ import React from 'react';
 import {
   ABILITIES,
   DICE_LIMITS,
+  displayName,
   evaluateAutoDiceQuantity,
+  isComponentHidden,
+  resolveLevelingConfig,
   resolveTargetRollPlan,
   uid,
   validateDiceExpression,
@@ -13,25 +16,19 @@ import {
   type Character,
   type DicePoolSelection,
   type RollConfig,
+  type SheetAppearance,
   type ZeroDiceRule
 } from '@cheets/core';
 
 interface RollConfigEditorProps {
   character: Character;
+  appearance?: SheetAppearance;
   targetId: string;
   targetLabel: string;
   value: RollConfig;
   onChange: (next: RollConfig) => void;
   disabled?: boolean;
 }
-
-const SOURCE_LABELS: Record<AutoDiceSource, string> = {
-  attribute_score: 'Pontuação de atributo',
-  attribute_mod: 'Modificador de atributo',
-  skill_stage_index: 'Estágio de treinamento da perícia',
-  level: 'Nível do personagem',
-  proficiency: 'Bônus de proficiência'
-};
 
 const OPERATOR_LABELS: Record<AutoDiceOperator, string> = {
   direct: 'Usar valor direto',
@@ -48,6 +45,7 @@ const SELECTION_LABELS: Record<DicePoolSelection, string> = {
 
 export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
   character,
+  appearance,
   targetId,
   targetLabel,
   value,
@@ -55,6 +53,20 @@ export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
   disabled = false
 }) => {
   const isSkill = targetId.startsWith('skill:');
+  const leveling = resolveLevelingConfig(character.calculations.leveling);
+  const levelLabel = displayName(character, appearance, 'field:info.level', leveling.label);
+  const profLabel = displayName(character, appearance, 'indicator:proficiency', 'Bônus de proficiência');
+  const hideLevel = isComponentHidden(character, appearance, 'field:info.level');
+  const hideProf = isComponentHidden(character, appearance, 'indicator:proficiency');
+  const hideAttrMod = character.calculations.attributeModifier?.mode === 'none';
+
+  const sourceLabels: Record<AutoDiceSource, string> = {
+    attribute_score: 'Pontuação de atributo',
+    attribute_mod: 'Modificador de atributo',
+    skill_stage_index: 'Estágio de treinamento da perícia',
+    level: `${levelLabel} do personagem`,
+    proficiency: profLabel
+  };
 
   let expressionError = '';
   try {
@@ -67,7 +79,7 @@ export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
   const previewCharacter = structuredClone(character);
   previewCharacter.calculations.rolls ??= {};
   previewCharacter.calculations.rolls[targetId] = value;
-  const plan = resolveTargetRollPlan(previewCharacter, targetId, targetLabel);
+  const plan = resolveTargetRollPlan(previewCharacter, targetId, targetLabel, appearance);
 
   const autoRules = value.autoRules || [];
   const selection: DicePoolSelection = value.selection ?? 'sum';
@@ -205,7 +217,19 @@ export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
               const needsAttr =
                 rule.source === 'attribute_score' || rule.source === 'attribute_mod';
               const needsParam = rule.operator !== 'direct';
-              const evalPreview = evaluateAutoDiceQuantity(previewCharacter, targetId, rule);
+              const evalPreview = evaluateAutoDiceQuantity(previewCharacter, targetId, rule, appearance);
+              const visibleSources = (Object.entries(sourceLabels) as Array<[AutoDiceSource, string]>).filter(
+                ([src]) => {
+                  if (src === rule.source) return true;
+                  if (src === 'level' && hideLevel) return false;
+                  if (src === 'proficiency' && hideProf) return false;
+                  if (src === 'attribute_mod' && hideAttrMod) return false;
+                  return true;
+                }
+              );
+              const visibleAbilities = ABILITIES.filter(
+                a => a.key === rule.attributeKey || !isComponentHidden(character, appearance, `attribute:${a.key}`)
+              );
               return (
                 <div className="roll-auto-rule" key={rule.id} data-auto-rule-id={rule.id}>
                   <div className="roll-auto-rule__row">
@@ -215,17 +239,15 @@ export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
                         value={rule.source}
                         onChange={e => updateRule(index, { source: e.target.value as AutoDiceSource })}
                       >
-                        {(Object.entries(SOURCE_LABELS) as Array<[AutoDiceSource, string]>).map(
-                          ([src, text]) => (
-                            <option
-                              key={src}
-                              value={src}
-                              disabled={src === 'skill_stage_index' && !isSkill}
-                            >
-                              {text}
-                            </option>
-                          )
-                        )}
+                        {visibleSources.map(([src, text]) => (
+                          <option
+                            key={src}
+                            value={src}
+                            disabled={src === 'skill_stage_index' && !isSkill}
+                          >
+                            {text}
+                          </option>
+                        ))}
                       </select>
                     </label>
 
@@ -241,9 +263,9 @@ export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
                           }
                         >
                           <option value="">Atributo do próprio teste</option>
-                          {ABILITIES.map(a => (
+                          {visibleAbilities.map(a => (
                             <option key={a.key} value={a.key}>
-                              {a.label}
+                              {displayName(character, appearance, `attribute:${a.key}`, a.label)}
                             </option>
                           ))}
                         </select>

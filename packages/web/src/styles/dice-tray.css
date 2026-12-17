@@ -265,6 +265,250 @@
   font-family: var(--font-mono);
 }
 
+.leveling-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.leveling-preset-slot {
+  display: flex;
+  align-items: end;
+}
+
+/* System template sync & export panel inside CalculationsPage */
+.system-template-sync {
+  margin-top: var(--sp-4);
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.template-sync-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--void-deep);
+  border: 1px solid var(--iron-line);
+  font-size: 0.78rem;
+  color: var(--parchment-dim);
+}
+
+.template-sync-summary strong {
+  color: var(--guild-gold-br);
+  font-family: var(--font-mono);
+}
+
+.template-sync-options {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--iron-line);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--iron-panel-lt) 65%, var(--iron-panel));
+}
+
+.template-sync-options legend {
+  padding: 0 6px;
+  color: var(--parchment-dim);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.template-sync-actions {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.template-sync-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: end;
+}
+
+.template-sync-row label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 260px;
+  font-size: var(--text-xs);
+  color: var(--parchment-dim);
+}
+
+/* Calculation Presets (Classes & Archetypes) */
+.presets-editor {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.presets-howto {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--accent-cyan) 36%, var(--iron-line));
+  background: color-mix(in srgb, var(--accent-cyan) 7%, var(--void-deep));
+  font-size: 0.78rem;
+  color: var(--parchment-dim);
+  line-height: 1.45;
+}
+
+.presets-sync-toggle {
+  font-size: 0.8rem;
+}
+
+.presets-capture-box {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid color-mix(in srgb, var(--guild-gold) 36%, var(--iron-line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--guild-gold) 7%, var(--iron-panel));
+}
+
+.presets-capture-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.presets-capture-row input {
+  flex: 1 1 180px;
+}
+
+.presets-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.presets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--sp-3);
+}
+
+.preset-card {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--iron-line);
+  border-radius: var(--radius-md);
+  background: var(--iron-panel);
+}
+
+.preset-card.is-active {
+  border-color: var(--guild-gold);
+  background: color-mix(in srgb, var(--guild-gold) 10%, var(--iron-panel));
+}
+
+.preset-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.preset-card__head strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+}
+
+.preset-card__class {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 0.72rem;
+  color: var(--parchment-dim);
+}
+
+.preset-card__badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--guild-gold) 22%, var(--iron-panel));
+  color: var(--guild-gold-br);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  text-transform: uppercase;
+}
+
+.preset-card__desc {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--parchment-dim);
+}
+
+.preset-card__rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preset-rule-chip {
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--void-deep);
+  border: 1px solid var(--iron-line);
+  font-size: 0.72rem;
+  color: var(--parchment-dim);
+}
+
+.preset-rule-chip code {
+  color: var(--accent-cyan);
+  font-family: var(--font-mono);
+}
+
+.preset-form-box {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid color-mix(in srgb, var(--accent-cyan) 42%, var(--iron-line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-cyan) 5%, var(--iron-panel));
+}
+
+.preset-form-box h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+}
+
+.preset-form-rows {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+/* Quick preset bar inside ResourcesPanel */
+.resource-preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--guild-gold) 32%, var(--iron-line));
+  background: color-mix(in srgb, var(--guild-gold) 7%, var(--iron-panel));
+}
+
+.resource-preset-bar__field {
+  display: grid;
+  gap: 3px;
+  flex: 1 1 180px;
+  font-size: 0.7rem;
+  color: var(--parchment-dim);
+}
+
+.resource-preset-bar__status {
+  flex: 1 0 100%;
+  color: var(--accent-cyan);
+  font-size: 0.72rem;
+}
+
 /* CalculationsPage dedicated Dice Config card */
 .dice-config-panel {
   margin-top: var(--sp-4);

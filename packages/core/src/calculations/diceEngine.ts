@@ -1,7 +1,9 @@
 import { ABILITIES, type AbilityKey } from '../character/catalog.js';
 import { ATTRS, uid, type Character } from '../character/character.js';
+import { displayName } from '../character/componentCatalog.js';
 import { activeSkills, allSkills, resolveSkillTrainingStep } from '../character/skillTemplates.js';
-import { computeAttributeModifier, effectiveAttributeModifier } from './calculations.js';
+import type { SheetAppearance } from '../appearance/sheetAppearance.js';
+import { computeAttributeModifier, effectiveAttributeModifier, resolveLevelingConfig } from './calculations.js';
 import { calculateCharacter, characterLevel } from './characterCalculator.js';
 import { signed } from './common.js';
 import { saveBreakdown, skillBreakdown } from './skillCalculator.js';
@@ -95,11 +97,16 @@ function defaultAbilityForTarget(c: Character, targetId: string): AbilityKey {
 export function evaluateAutoDiceQuantity(
   c: Character,
   targetId: string,
-  rule: AutoDiceRule
+  rule: AutoDiceRule,
+  appearance?: SheetAppearance
 ): { count: number; rawValue: number; computed: number; summary: string } {
   const calc = calculateCharacter(c);
   const attrKey = rule.attributeKey || defaultAbilityForTarget(c, targetId);
-  const attrLabel = ABILITIES.find(a => a.key === attrKey)?.label || attrKey.toUpperCase();
+  const defaultAttrLabel = ABILITIES.find(a => a.key === attrKey)?.label || attrKey.toUpperCase();
+  const attrLabel = displayName(c, appearance, `attribute:${attrKey}`, defaultAttrLabel);
+  const leveling = resolveLevelingConfig(c.calculations?.leveling);
+  const levelLabel = displayName(c, appearance, 'field:info.level', leveling.label);
+  const profLabel = displayName(c, appearance, 'indicator:proficiency', 'Proficiência');
 
   let sourceValue = 0;
   let sourceDescription = '';
@@ -134,11 +141,11 @@ export function evaluateAutoDiceQuantity(
     }
     case 'level':
       sourceValue = characterLevel(c);
-      sourceDescription = `Nível (${sourceValue})`;
+      sourceDescription = `${levelLabel} (${sourceValue})`;
       break;
     case 'proficiency':
       sourceValue = Number(calc.values['indicator:proficiency'] ?? 0);
-      sourceDescription = `Proficiência (${sourceValue})`;
+      sourceDescription = `${profLabel} (${sourceValue})`;
       break;
   }
 
@@ -174,7 +181,8 @@ function selectionSummaryLabel(selection: DicePoolSelection): string {
 export function resolveTargetRollPlan(
   c: Character,
   targetId: string,
-  targetLabel: string
+  targetLabel: string,
+  appearance?: SheetAppearance
 ): RollEvaluationPlan {
   if (!isRollableTarget(targetId)) {
     return {
@@ -236,7 +244,7 @@ export function resolveTargetRollPlan(
       for (const rule of config.autoRules || []) {
         if (!rule.enabled) continue;
         enabledAutoCount += 1;
-        const evaluated = evaluateAutoDiceQuantity(c, targetId, rule);
+        const evaluated = evaluateAutoDiceQuantity(c, targetId, rule, appearance);
         autoSummaries.push(evaluated.summary);
         if (evaluated.computed < minAutoComputed) minAutoComputed = evaluated.computed;
         if (evaluated.count > 0) {

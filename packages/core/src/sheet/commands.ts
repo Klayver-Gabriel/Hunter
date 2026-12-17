@@ -2,9 +2,13 @@ import * as C from '../character/character.js';
 import type { Character, RecordListName } from '../character/character.js';
 import type { AbilityKey, ArmorSlotKey } from '../character/catalog.js';
 import {
+  maxEffectiveLevelFor,
   normalizeAttributeModifier,
+  normalizeLevelingConfig,
+  validateCalculationPreset,
   validateCalculations,
   targetIds,
+  type CalculationPreset,
   type CalculationRule,
   type SpellcastingConfig,
   type TemporalEventKind
@@ -377,6 +381,194 @@ export function applyCommand(c: Character, type: string, p: SheetCommandPayload 
       c.calculations.attributeModifier = normalizeAttributeModifier(p.attributeModifier);
       validateCalculations(c);
       assertCalculations(c);
+      break;
+    }
+    case 'setLevelingConfig': {
+      const normalized = normalizeLevelingConfig(p.leveling);
+      c.calculations.leveling = normalized;
+      if (normalized.mode === 'stepped') {
+        const current = Number(c.info.level);
+        if (!Number.isFinite(current) || current < normalized.minValue || current > normalized.maxValue) {
+          c.info.level = normalized.startValue ?? normalized.minValue;
+        }
+      } else if (normalized.mode === 'standard') {
+        const current = Number(c.info.level);
+        if (!Number.isFinite(current) || current < normalized.minValue || current > normalized.maxValue) {
+          c.info.level = Math.max(normalized.minValue, Math.min(normalized.maxValue, Math.floor(current || normalized.minValue)));
+        }
+      }
+      validateCalculations(c);
+      assertCalculations(c);
+      break;
+    }
+    case 'saveCalculationPreset': {
+      const maxProgLevel = Math.max(20, maxEffectiveLevelFor(c.calculations.leveling));
+      c.calculations.presets ??= [];
+      let rawPreset: Record<string, unknown>;
+      if (p.captureFromCurrent) {
+        const selectedTargets = Array.isArray(p.targetIds)
+          ? new Set((p.targetIds as unknown[]).map(String))
+          : null;
+        const capturedRules: Record<string, CalculationRule> = {};
+        const targetNames: Record<string, string> = {};
+        for (const [targetId, rule] of Object.entries(c.calculations.rules || {})) {
+          if (targetId.startsWith('spell:')) continue;
+          if (selectedTargets && !selectedTargets.has(targetId)) continue;
+          if (rule.mode === 'default') continue;
+          const cloned = structuredClone(rule);
+          delete cloned.history;
+          capturedRules[targetId] = cloned;
+          if (targetId.startsWith('resource:')) {
+            const res = c.resources.find(r => r.id === targetId.slice(9));
+            if (res?.name) targetNames[targetId] = res.name;
+          }
+        }
+        const defaultVitality = defaultChar.dnd.vitality;
+        const vitalityCustomized =
+          c.dnd.vitality.hitDie !== defaultVitality.hitDie ||
+          c.dnd.vitality.firstLevelFormula !== defaultVitality.firstLevelFormula ||
+          c.dnd.vitality.laterLevelFormula !== defaultVitality.laterLevelFormula;
+        const includeVitality = p.includeVitality !== false && !capturedRules['resource:hp'] && vitalityCustomized;
+        if (Object.keys(capturedRules).length === 0 && !includeVitality) {
+          throw new Error(
+            'Nenhum cálculo personalizado encontrado nesta ficha. Use "+ Novo preset de classe" para definir as fórmulas de Vida, Mana, etc. diretamente.'
+          );
+        }
+        rawPreset = {
+          id: p.id ? String(p.id) : C.uid('preset'),
+          name: String(p.name ?? ''),
+          ...(p.description ? { description: String(p.description) } : {}),
+          ...(p.className ? { className: String(p.className) } : {}),
+          rules: capturedRules,
+          ...(Object.keys(targetNames).length > 0 ? { targetNames } : {}),
+          ...(includeVitality
+            ? {
+                vitality: {
+                  hitDie: c.dnd.vitality.hitDie,
+                  firstLevelFormula: c.dnd.vitality.firstLevelFormula,
+                  laterLevelFormula: c.dnd.vitality.laterLevelFormula
+                }
+              }
+            : {})
+        };
+      } else {
+        const candidate = (p.preset && typeof p.preset === 'object' ? p.preset : p) as Record<string, unknown>;
+        const targetNames: Record<string, string> = {
+          ...((candidate.targetNames && typeof candidate.targetNames === 'object'
+            ? candidate.targetNames
+            : {}) as Record<string, string>)
+        };
+        if (candidate.rules && typeof candidate.rules === 'object') {
+          for (const targetId of Object.keys(candidate.rules as Record<string, unknown>)) {
+            if (targetId.startsWith('resource:') && !targetNames[targetId]) {
+              const res = c.resources.find(r => r.id === targetId.slice(9));
+              if (res?.name) targetNames[targetId] = res.name;
+            }
+          }
+        }
+        rawPreset = {
+          ...candidate,
+          ...(Object.keys(targetNames).length > 0 ? { targetNames } : {}),
+          id: candidate.id ? String(candidate.id) : C.uid('preset')
+        };
+      }
+      const validated = validateCalculationPreset(rawPreset, maxProgLevel);
+      upsert(c.calculations.presets, validated);
+      break;
+    }
+    case 'deleteCalculationPreset': {
+      const id = String(p.id ?? '');
+      c.calculations.presets = (c.calculations.presets || []).filter(item => item.id !== id);
+      if (c.calculations.activePresetId === id) {
+        c.calculations.activePresetId = null;
+      }
+      break;
+    }
+    case 'applyCalculationPreset': {
+      const id = String(p.id ?? '');
+      const preset = (c.calculations.presets || []).find(item => item.id === id) as CalculationPreset | undefined;
+      if (!preset) throw new Error('Preset de cálculo não encontrado.');
+      const validTargets = new Set(targetIds(c));
+      const previous = calculateCharacter(c);
+      const prevResourceState = new Map(
+        c.resources.map(r => [r.id, { current: r.current, max: previous.values[`resource:${r.id}`] ?? r.max }])
+      );
+
+      const normalizeLabel = (text: string) =>
+        text
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .trim();
+
+      const resolvePresetTarget = (targetId: string): string | null => {
+        if (validTargets.has(targetId)) return targetId;
+        if (targetId.startsWith('resource:')) {
+          const rawKey = targetId.slice(9);
+          // Fallback 1: match by built-in resource type (hp, atp, sanidade, evo)
+          const byType = c.resources.find(r => r.type === rawKey);
+          if (byType && validTargets.has(`resource:${byType.id}`)) return `resource:${byType.id}`;
+          // Fallback 2: match by saved resource name
+          const savedName = preset.targetNames?.[targetId];
+          if (savedName) {
+            const norm = normalizeLabel(savedName);
+            const byName = c.resources.find(r => normalizeLabel(r.name) === norm);
+            if (byName && validTargets.has(`resource:${byName.id}`)) return `resource:${byName.id}`;
+          }
+        }
+        return null;
+      };
+
+      const affectedResourceIds = new Set<string>();
+      for (const [targetId, rule] of Object.entries(preset.rules)) {
+        const resolvedTarget = resolvePresetTarget(targetId);
+        if (!resolvedTarget) continue;
+        if (rule.mode === 'default') {
+          delete c.calculations.rules[resolvedTarget];
+        } else {
+          const cloned = structuredClone(rule);
+          if (cloned.mode === 'progression' && cloned.policy === 'recorded') {
+            cloned.history = {
+              anchorLevel: characterLevel(c),
+              anchorValue: previous.baseValues[resolvedTarget] ?? baseValue(c, resolvedTarget) ?? 0,
+              gains: {}
+            };
+          } else {
+            delete cloned.history;
+          }
+          c.calculations.rules[resolvedTarget] = cloned;
+        }
+        if (resolvedTarget.startsWith('resource:')) {
+          affectedResourceIds.add(resolvedTarget.slice(9));
+        }
+      }
+      if (preset.vitality) {
+        if (preset.vitality.hitDie) c.dnd.vitality.hitDie = preset.vitality.hitDie;
+        if (preset.vitality.firstLevelFormula) c.dnd.vitality.firstLevelFormula = preset.vitality.firstLevelFormula;
+        if (preset.vitality.laterLevelFormula) c.dnd.vitality.laterLevelFormula = preset.vitality.laterLevelFormula;
+        if (!preset.rules['resource:hp']) {
+          delete c.calculations.rules['resource:hp'];
+          const hpRes = c.resources.find(r => r.type === 'hp' || r.id === 'hp');
+          if (hpRes) affectedResourceIds.add(hpRes.id);
+        }
+      }
+      if (p.syncClassName !== false && preset.className?.trim()) {
+        c.info.class = preset.className.trim();
+      }
+      c.calculations.activePresetId = preset.id;
+      validateCalculations(c);
+      const updatedCalc = assertCalculations(c);
+      // If an affected resource was at full (or 0), keep it full at the new calculated max!
+      for (const resId of affectedResourceIds) {
+        const res = c.resources.find(r => r.id === resId);
+        const prev = prevResourceState.get(resId);
+        const nextMax = updatedCalc.values[`resource:${resId}`];
+        if (res && prev && nextMax != null && Number.isFinite(nextMax)) {
+          if (prev.current === prev.max || prev.current === 0 || prev.current > nextMax) {
+            res.current = nextMax;
+          }
+        }
+      }
       break;
     }
     case 'setSpellcasting':

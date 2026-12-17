@@ -12,6 +12,7 @@ import {
   type AbilityKey,
   type AttributeModifierConfig,
   type AutoDiceRule,
+  type CalculationPreset,
   type DicePoolSelection,
   type Resource,
   type RollConfig,
@@ -21,7 +22,13 @@ import {
   type ZeroDiceRule
 } from '@cheets/core';
 import { AttributeModifierEditor } from '../customization/AttributeModifierEditor.js';
+import { CalculationPresetsEditor } from '../customization/CalculationPresetsEditor.js';
+import { LevelingConfigEditor, ORDEM_NEX_LEVELING_PRESET } from '../customization/LevelingConfigEditor.js';
 import { SkillTrainingStepsEditor } from '../rules/SkillTrainingStepsEditor.js';
+import {
+  exportSystemTemplateJSONFile,
+  readSystemTemplateFile
+} from '../../infrastructure/jsonFiles.js';
 
 export type SystemBuilderMode =
   | { kind: 'create' }
@@ -143,6 +150,45 @@ const STARTER_BLUEPRINTS: readonly StarterBlueprint[] = [
     build: () => {
       const base = createDefaultSystem('dnd5e').config;
       base.calculations.rolls = makeRollsForSkills(base.skills, '1d20', true);
+      base.calculations.presets = [
+        {
+          id: 'preset_guerreiro',
+          name: 'Guerreiro',
+          className: 'Guerreiro',
+          description: 'PV robusto (10 + MOD_CON no 1º nível, +6 + MOD_CON por nível).',
+          rules: {
+            'resource:hp': {
+              mode: 'progression',
+              initial: '10 + MOD_CON',
+              gain: '6 + MOD_CON',
+              policy: 'current',
+              bonuses: []
+            }
+          }
+        },
+        {
+          id: 'preset_mago',
+          name: 'Mago',
+          className: 'Mago',
+          description: 'PV reduzido e reserva arcana escalando com Inteligência.',
+          rules: {
+            'resource:hp': {
+              mode: 'progression',
+              initial: '6 + MOD_CON',
+              gain: '4 + MOD_CON',
+              policy: 'current',
+              bonuses: []
+            },
+            'resource:atp': {
+              mode: 'progression',
+              initial: '10 + MOD_INT',
+              gain: '5 + MOD_INT',
+              policy: 'current',
+              bonuses: []
+            }
+          }
+        }
+      ];
       return base;
     }
   },
@@ -151,7 +197,7 @@ const STARTER_BLUEPRINTS: readonly StarterBlueprint[] = [
     name: 'Investigação & Mistério',
     badge: 'Pool Nd20',
     description:
-      'Sem modificador nos atributos, pool Nd20 (pega maior; 0 → 2d20 pega menor), 4 níveis (+0/+5/+10/+15) e PV/Sanidade/PE.',
+      'NEX de 5 em 5% (sem Rank), sem modificador nos atributos, pool Nd20 (maior; 0 → 2d20 menor), 4 etapas (+0/+5/+10/+15) e PV/Sanidade/PE.',
     build: () => {
       const steps = structuredClone(STEP_PRESETS[0]!.steps);
       const skills: SkillTemplateRow[] = [
@@ -174,7 +220,97 @@ const STARTER_BLUEPRINTS: readonly StarterBlueprint[] = [
       ];
       const calculations = createCalculations();
       calculations.attributeModifier = { mode: 'none' };
+      calculations.leveling = { ...ORDEM_NEX_LEVELING_PRESET };
       calculations.rolls = makeAttributePoolPreset(skills);
+      calculations.presets = [
+        {
+          id: 'preset_combatente',
+          name: 'Combatente',
+          className: 'Combatente',
+          description: 'PV alto (+4+Vigor por NEX), Sanidade 12 (+3/NEX), Esforço 2+Presença (+2+Presença/NEX).',
+          rules: {
+            'resource:hp': {
+              mode: 'progression',
+              initial: '20 + CON',
+              gain: '4 + CON',
+              policy: 'current',
+              bonuses: []
+            },
+            'resource:sanidade': {
+              mode: 'progression',
+              initial: '12',
+              gain: '3',
+              policy: 'current',
+              bonuses: []
+            },
+            'resource:atp': {
+              mode: 'progression',
+              initial: '2 + SAB',
+              gain: '2 + SAB',
+              policy: 'current',
+              bonuses: []
+            }
+          }
+        },
+        {
+          id: 'preset_especialista',
+          name: 'Especialista',
+          className: 'Especialista',
+          description: 'Equilíbrio entre PV, Sanidade e Esforço por NEX.',
+          rules: {
+            'resource:hp': {
+              mode: 'progression',
+              initial: '16 + CON',
+              gain: '3 + CON',
+              policy: 'current',
+              bonuses: []
+            },
+            'resource:sanidade': {
+              mode: 'progression',
+              initial: '16',
+              gain: '4',
+              policy: 'current',
+              bonuses: []
+            },
+            'resource:atp': {
+              mode: 'progression',
+              initial: '3 + SAB',
+              gain: '3 + SAB',
+              policy: 'current',
+              bonuses: []
+            }
+          }
+        },
+        {
+          id: 'preset_ocultista',
+          name: 'Ocultista',
+          className: 'Ocultista',
+          description: 'Foco em Sanidade e Esforço por NEX.',
+          rules: {
+            'resource:hp': {
+              mode: 'progression',
+              initial: '12 + CON',
+              gain: '2 + CON',
+              policy: 'current',
+              bonuses: []
+            },
+            'resource:sanidade': {
+              mode: 'progression',
+              initial: '20',
+              gain: '5',
+              policy: 'current',
+              bonuses: []
+            },
+            'resource:atp': {
+              mode: 'progression',
+              initial: '4 + SAB',
+              gain: '4 + SAB',
+              policy: 'current',
+              bonuses: []
+            }
+          }
+        }
+      ];
       return {
         skills,
         calculations,
@@ -262,6 +398,7 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
   onSave
 }) => {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const templateFileRef = useRef<HTMLInputElement | null>(null);
   const [tab, setTab] = useState<BuilderTab>('identity');
   const [selectedBlueprint, setSelectedBlueprint] = useState<string>('fantasy-d20');
   const [title, setTitle] = useState('');
@@ -431,76 +568,105 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
     }
   };
 
+  const buildCurrentCandidateProfile = (): SystemProfile => {
+    let finalCalculations = calculations;
+    let finalAppearance = appearance;
+    if (advancedDirty && advancedJson.trim()) {
+      const parsed = JSON.parse(advancedJson) as {
+        calculations?: SystemProfile['config']['calculations'];
+        appearance?: SystemProfile['config']['appearance'];
+      };
+      if (parsed.calculations) finalCalculations = parsed.calculations;
+      if (parsed.appearance) finalAppearance = parsed.appearance;
+    }
+
+    const validSkillKeys = new Set(skills.map(s => `skill:${s.key}`));
+    const cleanedRolls: Record<string, RollConfig> = {};
+    for (const [key, roll] of Object.entries(finalCalculations.rolls || {})) {
+      if (!key.startsWith('skill:') || validSkillKeys.has(key)) {
+        cleanedRolls[key] = roll;
+      }
+    }
+
+    const cleanedLabels: Partial<Record<AbilityKey, string>> = {};
+    for (const key of ATTRS) {
+      const trimmed = (attrLabels[key] || '').trim();
+      if (trimmed) cleanedLabels[key] = trimmed;
+    }
+
+    const assembledConfig: SystemProfile['config'] = {
+      skills: skills.map(s => ({
+        key: s.key,
+        name: s.name.trim(),
+        ability: s.ability,
+        bonus: Number(s.bonus) || 0,
+        trainingSteps: (s.trainingSteps || []).map(step => ({
+          id: step.id,
+          name: step.name.trim(),
+          bonus: Number(step.bonus) || 0,
+          ...(step.rollExpression?.trim() ? { rollExpression: step.rollExpression.trim() } : {})
+        }))
+      })),
+      attributes: {
+        values: Object.fromEntries(ATTRS.map(k => [k, Number(attrValues[k]) || 0])) as Record<
+          AbilityKey,
+          number
+        >,
+        labels: cleanedLabels
+      },
+      resources: resources.map(r => ({
+        ...r,
+        name: r.name.trim() || 'Recurso',
+        max: Number(r.max) || 0,
+        current: Math.min(Number(r.current) || 0, Number(r.max) || 0)
+      })),
+      calculations: {
+        ...finalCalculations,
+        rolls: cleanedRolls
+      },
+      appearance: finalAppearance
+    };
+
+    return validateSystemProfile({
+      id: mode?.kind === 'edit' ? mode.profile.id : 'sys_preview',
+      title: title.trim() || 'Sistema personalizado',
+      revision: mode?.kind === 'edit' ? mode.profile.revision : 1,
+      config: assembledConfig
+    });
+  };
+
+  const handleImportTemplateFile = async (file: File) => {
+    setError('');
+    try {
+      const imported = await readSystemTemplateFile(file);
+      applyConfigToState(imported.config);
+      if (mode?.kind === 'create' || !title.trim()) {
+        setTitle(imported.title);
+      }
+      setSelectedBlueprint('');
+      setHelperNotice(`Template "${imported.title}" carregado no construtor. Revise e salve.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Arquivo de template inválido.');
+    }
+  };
+
+  const handleExportTemplate = () => {
+    setError('');
+    try {
+      const candidate = buildCurrentCandidateProfile();
+      exportSystemTemplateJSONFile(candidate);
+      setHelperNotice(`Template "${candidate.title}" exportado (.json).`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!mode) return;
     setError('');
     try {
-      let finalCalculations = calculations;
-      let finalAppearance = appearance;
-      if (advancedDirty && advancedJson.trim()) {
-        const parsed = JSON.parse(advancedJson) as {
-          calculations?: SystemProfile['config']['calculations'];
-          appearance?: SystemProfile['config']['appearance'];
-        };
-        if (parsed.calculations) finalCalculations = parsed.calculations;
-        if (parsed.appearance) finalAppearance = parsed.appearance;
-      }
-
-      // Drop rolls pointing to skills that were removed in this session
-      const validSkillKeys = new Set(skills.map(s => `skill:${s.key}`));
-      const cleanedRolls: Record<string, RollConfig> = {};
-      for (const [key, roll] of Object.entries(finalCalculations.rolls || {})) {
-        if (!key.startsWith('skill:') || validSkillKeys.has(key)) {
-          cleanedRolls[key] = roll;
-        }
-      }
-
-      const cleanedLabels: Partial<Record<AbilityKey, string>> = {};
-      for (const key of ATTRS) {
-        const trimmed = (attrLabels[key] || '').trim();
-        if (trimmed) cleanedLabels[key] = trimmed;
-      }
-
-      const assembledConfig: SystemProfile['config'] = {
-        skills: skills.map(s => ({
-          key: s.key,
-          name: s.name.trim(),
-          ability: s.ability,
-          bonus: Number(s.bonus) || 0,
-          trainingSteps: (s.trainingSteps || []).map(step => ({
-            id: step.id,
-            name: step.name.trim(),
-            bonus: Number(step.bonus) || 0,
-            ...(step.rollExpression?.trim() ? { rollExpression: step.rollExpression.trim() } : {})
-          }))
-        })),
-        attributes: {
-          values: Object.fromEntries(ATTRS.map(k => [k, Number(attrValues[k]) || 0])) as Record<
-            AbilityKey,
-            number
-          >,
-          labels: cleanedLabels
-        },
-        resources: resources.map(r => ({
-          ...r,
-          name: r.name.trim() || 'Recurso',
-          max: Number(r.max) || 0,
-          current: Math.min(Number(r.current) || 0, Number(r.max) || 0)
-        })),
-        calculations: {
-          ...finalCalculations,
-          rolls: cleanedRolls
-        },
-        appearance: finalAppearance
-      };
-
-      const candidateProfile = validateSystemProfile({
-        id: mode.kind === 'edit' ? mode.profile.id : 'sys_preview',
-        title: title.trim(),
-        revision: mode.kind === 'edit' ? mode.profile.revision : 1,
-        config: assembledConfig
-      });
+      const candidateProfile = buildCurrentCandidateProfile();
 
       const ok =
         mode.kind === 'create'
@@ -628,6 +794,37 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
             </div>
           )}
 
+          <div className="builder-quick-box">
+            <strong>Importar ou exportar template (.json)</strong>
+            <div className="btn-row">
+              <input
+                ref={templateFileRef}
+                type="file"
+                accept="application/json,.json"
+                hidden
+                onChange={e => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void handleImportTemplateFile(file);
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => templateFileRef.current?.click()}
+              >
+                Importar arquivo de template (.json)
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={handleExportTemplate}
+              >
+                Exportar template atual (.json)
+              </button>
+            </div>
+          </div>
+
           <div className="builder-summary-strip">
             <div>
               <small>Perícias</small>
@@ -716,6 +913,16 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
             }
           />
 
+          <LevelingConfigEditor
+            value={calculations.leveling}
+            onChange={next =>
+              setCalculations(prev => ({
+                ...prev,
+                leveling: next
+              }))
+            }
+          />
+
           <div className="builder-block-head builder-block-head--spaced">
             <h3>Recursos da ficha (HP, Mana, Sanidade, PE…)</h3>
             <button
@@ -783,6 +990,48 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
               </div>
             ))}
           </div>
+
+          <div className="builder-block-head builder-block-head--spaced">
+            <h3>Presets de cálculo por classe (Vida, Mana, Sanidade…)</h3>
+          </div>
+          <CalculationPresetsEditor
+            presets={(calculations.presets as CalculationPreset[] | undefined) || []}
+            usesAttributeMods={calculations.attributeModifier?.mode !== 'none'}
+            attributeOptions={ABILITIES.map(a => {
+              const score = Number(attrValues[a.key] ?? 10);
+              return {
+                key: a.key,
+                short: a.short,
+                label: attrLabels[a.key]?.trim() || a.label,
+                score,
+                mod:
+                  calculations.attributeModifier?.mode === 'none'
+                    ? null
+                    : Math.floor((score - 10) / 2)
+              };
+            })}
+            targetOptions={[
+              ...resources.map(r => ({ id: `resource:${r.id}`, label: r.name })),
+              { id: 'metric:armor', label: 'Classe de Armadura / Defesa' },
+              { id: 'metric:initiative', label: 'Iniciativa' },
+              { id: 'indicator:proficiency', label: 'Proficiência' }
+            ]}
+            onSavePreset={preset =>
+              setCalculations(prev => {
+                const list = [...(prev.presets || [])];
+                const existingIdx = list.findIndex(item => item.id === preset.id);
+                if (existingIdx >= 0) list[existingIdx] = preset;
+                else list.push(preset);
+                return { ...prev, presets: list };
+              })
+            }
+            onDeletePreset={id =>
+              setCalculations(prev => ({
+                ...prev,
+                presets: (prev.presets || []).filter(item => item.id !== id)
+              }))
+            }
+          />
         </section>
 
         {/* TAB 3: SKILLS & TRAINING STEPS */}
@@ -827,7 +1076,7 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
               >
                 {ABILITIES.map(a => (
                   <option key={a.key} value={a.key}>
-                    {a.label}
+                    {attrLabels[a.key]?.trim() || a.label}
                   </option>
                 ))}
               </select>
@@ -914,7 +1163,7 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
                     >
                       {ABILITIES.map(a => (
                         <option key={a.key} value={a.key}>
-                          {a.label}
+                          {attrLabels[a.key]?.trim() || a.label}
                         </option>
                       ))}
                     </select>

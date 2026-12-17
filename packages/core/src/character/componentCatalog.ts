@@ -20,7 +20,22 @@ const entries = (category: string, labels: Record<string, string>): ComponentCat
   Object.entries(labels).map(([id, original]) => ({ id, original, category, kind: 'structure' }));
 
 export const STRUCTURAL_COMPONENTS: ComponentCatalogEntry[] = [
-  ...entries('identity', Object.fromEntries(Object.entries({ class: 'Classe', subclass: 'Subclasse', race: 'Raça', background: 'Antecedente', alignment: 'Alinhamento', xp: 'XP', level: 'Nível', guildName: 'Guilda', guildRank: 'Rank' }).map(([key, value]) => [`field:info.${key}`, value]))),
+  ...entries('identity', {
+    ...Object.fromEntries(
+      Object.entries({
+        class: 'Classe',
+        subclass: 'Subclasse',
+        race: 'Raça',
+        background: 'Antecedente',
+        alignment: 'Alinhamento',
+        xp: 'XP',
+        level: 'Nível',
+        guildName: 'Guilda',
+        guildRank: 'Rank'
+      }).map(([key, value]) => [`field:info.${key}`, value])
+    ),
+    'badge:guild-seal': 'Brasão de Nível e Rank'
+  }),
   ...entries('attributes', { 'section:attributes': 'Atributos', ...Object.fromEntries(ABILITIES.map(a => [`attribute:${a.key}`, a.label])) }),
   ...entries('skills', { 'subsection:skills': 'Perícias' }),
   ...entries('resources', { 'section:resources': 'Recursos', 'metric:hp': 'Vida Máxima', 'metric:hitdie': 'Dados de Vida' }),
@@ -87,10 +102,48 @@ export function componentCatalog(c: Character, appearance?: SheetAppearance): Co
   return result;
 }
 
+export function isComponentHidden(
+  c: Character,
+  appearance: SheetAppearance | undefined,
+  id: string
+): boolean {
+  const comps = appearance?.components;
+  const direct = (targetId: string) => Boolean(comps?.[targetId]?.hidden);
+  if (direct(id)) return true;
+
+  const levelingMode = c.calculations?.leveling?.mode ?? 'standard';
+  const showSeal = c.calculations?.leveling?.showSeal !== false;
+  const showRank = c.calculations?.leveling?.showRank !== false;
+
+  if (id === 'field:info.level') return levelingMode === 'none';
+  if (id === 'field:info.guildRank') return !showRank;
+  if (id === 'badge:guild-seal') return !showSeal || levelingMode === 'none';
+  if (id === 'spellcasting') return direct('metric:dt') || direct('tab:spells');
+  if (id.startsWith('attribute:')) return direct('section:attributes');
+  if (id.startsWith('save:')) return direct('subsection:saves') || direct('section:dnd-rules');
+  if (id.startsWith('skill:')) return direct('subsection:skills') || direct('section:dnd-rules');
+  if (id.startsWith('resource:')) return direct('section:resources');
+  if (id.startsWith('spell:')) return direct('tab:spells');
+  if (id.startsWith('armor:')) return direct('subsection:equipped-armor') || direct('section:equipment');
+  if (id.startsWith('attack:')) return direct('section:armory');
+  if (id.startsWith('characteristic:')) return direct(`record:characteristics:${id.slice(15)}`);
+  return false;
+}
+
 export function displayName(c: Character, appearance: SheetAppearance | undefined, id: string, fallback?: string): string {
   const record = recordFor(c, id);
   if (record) return record[recordNameKey(record, id)] ?? fallback ?? id;
   if (appearance?.components[id]?.label) return appearance.components[id]!.label!;
+  if (id === 'field:info.level' && c.calculations?.leveling?.label?.trim()) {
+    return c.calculations.leveling.label.trim();
+  }
+  if (id === 'spellcasting') {
+    return displayName(c, appearance, 'metric:dt', fallback ?? 'DT de magias');
+  }
+  if (id.startsWith('characteristic:')) {
+    const rec = recordFor(c, `record:characteristics:${id.slice(15)}`);
+    if (rec?.name) return rec.name;
+  }
   if (id.startsWith('skill:')) {
     const skill = allSkills(c).find(s => `skill:${s.key}` === id);
     if (skill) return skill.name;

@@ -8,6 +8,7 @@ import React, {
   useState
 } from 'react';
 import {
+  buildSystemConfigFromSheet,
   calculateCharacter,
   createDefault,
   createAppearance,
@@ -24,8 +25,10 @@ import {
   uid,
   validateSystemProfile,
   type AutosaveStatus,
+  type CalculationPreset,
   type CharacterCalculationResult,
   type LocalSession,
+  type PromoteToSystemOptions,
   type RecordEntry,
   type RecordViewMode,
   type RecordViewName,
@@ -45,7 +48,12 @@ import { createPreferences, type BrowserPreferences } from '../infrastructure/pr
 import { createThemeStorage } from '../infrastructure/themeStorage.js';
 import { clearEntryMode, localModeSelected, selectLocalMode } from '../infrastructure/entryMode.js';
 import { createLoginRecovery } from '../infrastructure/loginRecovery.js';
-import { exportJSON, importJSON } from '../infrastructure/jsonFiles.js';
+import {
+  exportJSON,
+  exportSystemTemplateJSONFile,
+  importJSON,
+  readSystemTemplateFile
+} from '../infrastructure/jsonFiles.js';
 import { importKey, localCandidates, type LocalSheetCandidate } from '../infrastructure/localImport.js';
 import {
   ApiError,
@@ -246,6 +254,15 @@ export interface AppContextValue {
   saveSystemProfile(profile: SystemProfile): Promise<void>;
   duplicateSystemProfile(profile: SystemProfile): Promise<void>;
   deleteSystemProfile(profile: SystemProfile): Promise<void>;
+  promoteSheetToSystem(input: {
+    targetSystemId?: string;
+    newSystemTitle?: string;
+    options?: PromoteToSystemOptions;
+  }): Promise<{ title: string; mode: 'updated' | 'created' }>;
+  exportCurrentSheetAsSystemTemplate(title?: string, options?: PromoteToSystemOptions): void;
+  exportSystemProfileFile(profile: SystemProfile): void;
+  importSystemProfileFile(file: File): Promise<{ title: string }>;
+  syncPresetsToSystem(presets: CalculationPreset[]): Promise<{ synced: boolean; systemTitle?: string }>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -1396,6 +1413,97 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [refreshRemote]
   );
 
+  const promoteSheetToSystem = useCallback(
+    async (input: {
+      targetSystemId?: string;
+      newSystemTitle?: string;
+      options?: PromoteToSystemOptions;
+    }): Promise<{ title: string; mode: 'updated' | 'created' }> => {
+      const api = remoteApiRef.current;
+      if (!api) {
+        throw new Error('Entre na sua conta para salvar diretamente nos sistemas da conta (ou use Exportar template JSON).');
+      }
+      const currentDoc = store.getDocument();
+      const customTitle = input.newSystemTitle?.trim();
+      if (customTitle) {
+        const config = buildSystemConfigFromSheet(currentDoc, undefined, input.options);
+        const created = await api.createSystem({ title: customTitle.slice(0, 120), config });
+        await refreshRemote();
+        return { title: created.title, mode: 'created' };
+      }
+      const targetId = input.targetSystemId || currentDoc.character.systemId;
+      const targetSystem = remoteSystemsRef.current.find(s => s.id === targetId);
+      if (!targetSystem) {
+        throw new Error('Sistema de destino não encontrado na sua conta. Crie um novo sistema ou escolha outro destino.');
+      }
+      const nextConfig = buildSystemConfigFromSheet(currentDoc, targetSystem.config, input.options);
+      const updated = await api.updateSystem(targetSystem.id, {
+        title: targetSystem.title,
+        revision: targetSystem.revision,
+        config: nextConfig
+      });
+      await refreshRemote();
+      return { title: updated.title, mode: 'updated' };
+    },
+    [refreshRemote, store]
+  );
+
+  const exportCurrentSheetAsSystemTemplate = useCallback(
+    (title?: string, options?: PromoteToSystemOptions) => {
+      const currentDoc = store.getDocument();
+      const targetSystem = remoteSystemsRef.current.find(s => s.id === currentDoc.character.systemId);
+      const config = buildSystemConfigFromSheet(currentDoc, targetSystem?.config, options);
+      const exportTitle =
+        title?.trim() ||
+        targetSystem?.title ||
+        currentDoc.character.systemTitle ||
+        currentDoc.character.info.name ||
+        'Sistema personalizado';
+      exportSystemTemplateJSONFile({ title: exportTitle, config });
+    },
+    [store]
+  );
+
+  const exportSystemProfileFile = useCallback((profile: SystemProfile) => {
+    exportSystemTemplateJSONFile(profile);
+  }, []);
+
+  const importSystemProfileFile = useCallback(
+    async (file: File): Promise<{ title: string }> => {
+      const api = remoteApiRef.current;
+      if (!api) throw new Error('Entre na sua conta para importar um sistema.');
+      const parsed = await readSystemTemplateFile(file);
+      const existingTitles = new Set(remoteSystemsRef.current.map(s => s.title.toLowerCase()));
+      const finalTitle = existingTitles.has(parsed.title.toLowerCase())
+        ? `${parsed.title} (importado)`
+        : parsed.title;
+      const created = await api.createSystem({ title: finalTitle.slice(0, 120), config: parsed.config });
+      await refreshRemote();
+      return { title: created.title };
+    },
+    [refreshRemote]
+  );
+
+  const syncPresetsToSystem = useCallback(
+    async (presets: CalculationPreset[]): Promise<{ synced: boolean; systemTitle?: string }> => {
+      const api = remoteApiRef.current;
+      if (!api) return { synced: false };
+      const systemId = store.getState().systemId;
+      const targetSystem = remoteSystemsRef.current.find(s => s.id === systemId);
+      if (!targetSystem) return { synced: false };
+      const nextConfig = structuredClone(targetSystem.config);
+      nextConfig.calculations.presets = structuredClone(presets);
+      const updated = await api.updateSystem(targetSystem.id, {
+        title: targetSystem.title,
+        revision: targetSystem.revision,
+        config: nextConfig
+      });
+      await refreshRemote();
+      return { synced: true, systemTitle: updated.title };
+    },
+    [refreshRemote, store]
+  );
+
   const dismissRoll = useCallback((rollId: string) => {
     setRollFeed(prev => prev.filter(item => item.rollId !== rollId));
   }, []);
@@ -1553,7 +1661,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     createSystemProfile,
     saveSystemProfile,
     duplicateSystemProfile,
-    deleteSystemProfile
+    deleteSystemProfile,
+    promoteSheetToSystem,
+    exportCurrentSheetAsSystemTemplate,
+    exportSystemProfileFile,
+    importSystemProfileFile,
+    syncPresetsToSystem
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

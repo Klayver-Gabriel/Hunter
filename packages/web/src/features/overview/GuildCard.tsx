@@ -1,5 +1,5 @@
 import React from 'react';
-import { displayName } from '@cheets/core';
+import { computeEffectiveLevel, displayName, resolveLevelingConfig } from '@cheets/core';
 import { useApp } from '../../context/AppContext.js';
 import { EditableField } from '../../components/common/EditableField.js';
 import { ComponentRemoveButton } from '../../components/common/CalculableLabel.js';
@@ -24,9 +24,20 @@ export const GuildCard: React.FC<{ layoutAttrs?: Record<string, string | undefin
     store.dispatch('setField', { path, value });
   };
 
+  const leveling = resolveLevelingConfig(c.calculations.leveling);
+  const effectiveLevel = computeEffectiveLevel(info.level, c.calculations.leveling);
+  const levelLabel = label('field:info.level', leveling.label);
   const rank = info.guildRank || 'Low Rank';
   const rankVar = RANK_COLOR_VAR[rank] || '--rank-low';
   const photo = info.photo || '';
+
+  const levelFieldHidden = leveling.mode === 'none' || hidden('field:info.level');
+  const rankFieldHidden = !leveling.showRank || hidden('field:info.guildRank');
+  const sealHidden =
+    !leveling.showSeal ||
+    leveling.mode === 'none' ||
+    hidden('badge:guild-seal') ||
+    (levelFieldHidden && rankFieldHidden);
 
   const bylineFields = [
     { key: 'info.class', id: 'field:info.class', fallback: 'Classe', value: info.class },
@@ -36,12 +47,16 @@ export const GuildCard: React.FC<{ layoutAttrs?: Record<string, string | undefin
     { key: 'info.alignment', id: 'field:info.alignment', fallback: 'Alinhamento', value: info.alignment }
   ];
   const bylineVisibleCount = bylineFields.filter(f => !hidden(f.id)).length;
-  const metaFieldIds = ['field:info.xp', 'field:info.level', 'field:info.guildName', 'field:info.guildRank'];
-  const metaVisibleCount = metaFieldIds.filter(id => !hidden(id)).length;
+  const metaVisibleCount = [
+    !hidden('field:info.xp'),
+    !levelFieldHidden,
+    !hidden('field:info.guildName'),
+    !rankFieldHidden
+  ].filter(Boolean).length;
 
   return (
     <header
-      className="guild-card"
+      className={`guild-card${sealHidden ? ' guild-card--no-seal' : ''}`}
       id="guild-card"
       data-layout-section="guild-card"
       {...layoutAttrs}
@@ -119,22 +134,34 @@ export const GuildCard: React.FC<{ layoutAttrs?: Record<string, string | undefin
 
           <span
             className="field removable-component component-removal-leaf"
-            data-component-hidden={hidden('field:info.level') ? '' : undefined}
+            data-component-hidden={levelFieldHidden ? '' : undefined}
           >
-            <label data-component-label="field:info.level">{label('field:info.level', 'Nível')}</label>
-            <input
-              className="field-input mono"
-              type="number"
-              min={1}
-              max={20}
-              data-field="info.level"
-              aria-label={label('field:info.level', 'Nível')}
-              readOnly={readOnly}
-              value={info.level}
-              style={{ width: 50 }}
-              onChange={e => commitField('info.level', Number(e.target.value) || 0)}
-            />
-            <ComponentRemoveButton componentId="field:info.level" fallback="Nível" />
+            <label data-component-label="field:info.level">{levelLabel}</label>
+            <span className="guild-card__level-input-wrap">
+              <input
+                className="field-input mono"
+                type="number"
+                min={leveling.minValue}
+                max={leveling.maxValue}
+                step={leveling.step}
+                data-field="info.level"
+                aria-label={levelLabel}
+                readOnly={readOnly}
+                value={info.level}
+                style={{ width: leveling.maxValue >= 100 ? 64 : 52 }}
+                onChange={e => commitField('info.level', Number(e.target.value) || 0)}
+              />
+              {leveling.unit && <span className="guild-card__level-unit mono">{leveling.unit}</span>}
+              {leveling.mode === 'stepped' && (
+                <span
+                  className="guild-card__effective-level mono"
+                  title={`Nível de progressão: ${effectiveLevel} (sobe 1 a cada ${leveling.step}${leveling.unit})`}
+                >
+                  Nv. {effectiveLevel}
+                </span>
+              )}
+            </span>
+            <ComponentRemoveButton componentId="field:info.level" fallback={leveling.label} />
           </span>
 
           <span
@@ -155,7 +182,7 @@ export const GuildCard: React.FC<{ layoutAttrs?: Record<string, string | undefin
 
           <span
             className="field removable-component component-removal-leaf"
-            data-component-hidden={hidden('field:info.guildRank') ? '' : undefined}
+            data-component-hidden={rankFieldHidden ? '' : undefined}
           >
             <label data-component-label="field:info.guildRank">{label('field:info.guildRank', 'Rank')}</label>
             <select
@@ -214,20 +241,33 @@ export const GuildCard: React.FC<{ layoutAttrs?: Record<string, string | undefin
       </div>
 
       <div
-        className="guild-seal"
+        className="guild-seal removable-component component-removal-leaf"
         id="guild-seal"
+        data-component-hidden={sealHidden ? '' : undefined}
         style={{ '--rank-color': `var(${rankVar})` } as React.CSSProperties}
       >
         <div className="guild-seal__ring" />
         <div className="guild-seal__core">
-          <span className="guild-seal__level" id="seal-level">
-            {info.level || 1}
-          </span>
-          <span className="guild-seal__level-label">Nível</span>
-          <span className="guild-seal__rank" id="seal-rank">
-            {rank}
-          </span>
+          {!levelFieldHidden && (
+            <>
+              <span className="guild-seal__level" id="seal-level">
+                {info.level ?? leveling.startValue}
+                {leveling.unit}
+              </span>
+              <span className="guild-seal__level-label">{levelLabel}</span>
+            </>
+          )}
+          {!rankFieldHidden ? (
+            <span className="guild-seal__rank" id="seal-rank">
+              {rank}
+            </span>
+          ) : leveling.mode === 'stepped' ? (
+            <span className="guild-seal__tier" id="seal-tier">
+              Nv. {effectiveLevel}
+            </span>
+          ) : null}
         </div>
+        <ComponentRemoveButton componentId="badge:guild-seal" fallback="Brasão de Nível e Rank" />
       </div>
     </header>
   );

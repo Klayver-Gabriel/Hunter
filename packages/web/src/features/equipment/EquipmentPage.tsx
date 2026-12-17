@@ -4,6 +4,7 @@ import {
   SKILL_TEMPLATES,
   allSkills,
   displayName,
+  isComponentHidden,
   signed,
   type Buff
 } from '@cheets/core';
@@ -28,27 +29,30 @@ export const EquipmentPage: React.FC = () => {
 
   const openBuffEditor = (buff: Buff | null) => {
     const skillOptions = Object.entries(c.skillTables.templates).flatMap(([id, skills]) =>
-      skills.map(skill => ({
-        value: skill.key,
-        label: `${c.systemTitles?.[id] || SKILL_TEMPLATES.find(t => t.id === id)?.name || id} · ${label(`skill:${skill.key}`, skill.name)}`
-      }))
+      skills
+        .filter(skill => skill.key === buff?.skill || !isComponentHidden(c, appearance, `skill:${skill.key}`))
+        .map(skill => ({
+          value: skill.key,
+          label: `${c.systemTitles?.[id] || SKILL_TEMPLATES.find(t => t.id === id)?.name || id} · ${label(`skill:${skill.key}`, skill.name)}`
+        }))
     );
     if (buff?.skill && !skillOptions.some(o => o.value === buff.skill)) {
       skillOptions.push({ value: buff.skill, label: `${buff.skill} (fora da tabela)` });
     }
+    const skillsSectionLabel = label('subsection:skills', 'Perícia');
     openEntryModal({
       eyebrow: buff ? 'Editar Buff' : 'Novo Buff',
       entry: buff ? { title: buff.name, ...buff } : null,
       fields: [
         { key: 'source', label: 'Origem (item, skill, talento)', type: 'text' },
-        { key: 'skill', label: 'Perícia afetada', type: 'select', options: [{ value: '', label: 'Nenhuma perícia' }, ...skillOptions] },
-        { key: 'skillBonus', label: 'Bônus na perícia', type: 'number' },
-        { key: 'attack', label: 'Bônus de ataque', type: 'number' },
-        { key: 'damage', label: 'Bônus fixo de dano', type: 'number' },
-        { key: 'damageDice', label: 'Dano adicional em dados (ex.: 3d6 Fogo)', type: 'text' },
-        { key: 'armorClass', label: 'Classe de Armadura', type: 'number' },
-        { key: 'initiative', label: 'Iniciativa', type: 'number' },
-        { key: 'hp', label: 'Vida Máxima', type: 'number' }
+        { key: 'skill', label: `${skillsSectionLabel} afetada`, type: 'select', options: [{ value: '', label: 'Nenhuma' }, ...skillOptions] },
+        { key: 'skillBonus', label: `Bônus em ${skillsSectionLabel}`, type: 'number' },
+        { key: 'attack', label: `Bônus de ${label('attack:bonus', 'Ataque')}`, type: 'number' },
+        { key: 'damage', label: `Bônus fixo de ${label('attack:damage', 'Dano')}`, type: 'number' },
+        { key: 'damageDice', label: `Dados adicionais de ${label('attack:damage', 'Dano')} (ex.: 3d6 Fogo)`, type: 'text' },
+        { key: 'armorClass', label: label('metric:armor', 'Classe de Armadura'), type: 'number' },
+        { key: 'initiative', label: label('metric:initiative', 'Iniciativa'), type: 'number' },
+        { key: 'hp', label: label('metric:hp', 'Vida Máxima'), type: 'number' }
       ],
       onSave: data => store.dispatch('saveBuff', { id: buff?.id, data }),
       onDelete: buff ? () => store.dispatch('deleteBuff', { id: buff.id }) : null

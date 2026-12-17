@@ -1,6 +1,7 @@
 import * as D from '../character/catalog.js';
 import type { AbilityKey } from '../character/catalog.js';
 import type { Armor, Character, Weapon } from '../character/character.js';
+import { computeEffectiveLevel } from './calculations.js';
 import { calculateCharacter } from './characterCalculator.js';
 import * as F from './formulaEvaluator.js';
 
@@ -11,7 +12,7 @@ export function signed(value: unknown): string {
 }
 
 export function level(character: Character): number {
-  return Math.max(1, Math.min(20, Number(character.info.level) || 1));
+  return computeEffectiveLevel(character.info.level, character.calculations?.leveling);
 }
 
 export function proficiency(character: Character): number {

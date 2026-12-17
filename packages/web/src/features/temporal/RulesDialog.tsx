@@ -5,7 +5,9 @@ import {
   applyCommand,
   calculateCharacter,
   displayName,
+  isComponentHidden,
   referenceFor,
+  resolveLevelingConfig,
   targetIds
 } from '@cheets/core';
 import { useApp } from '../../context/AppContext.js';
@@ -111,24 +113,38 @@ export const RulesDialog: React.FC = () => {
 
   const variables = useMemo(() => {
     const resolveLabel = (id: string, fallback: string) => displayName(c, appearance, id, fallback);
+    const hidden = (id: string) => isComponentHidden(c, appearance, id);
+    const leveling = resolveLevelingConfig(c.calculations.leveling);
+    const levelLabel = resolveLabel('field:info.level', leveling.label);
+    const hideAttrMods = c.calculations.attributeModifier?.mode === 'none';
     const resolveTargetName = (id: string): string => {
       if (id === 'spellcasting') return resolveLabel('metric:dt', 'DT de magias');
       if (id.startsWith('characteristic:')) return resolveLabel(`record:characteristics:${id.slice(15)}`, id.slice(15));
       return resolveLabel(id, id);
     };
-    const result: Array<[string, string]> = [
-      ['NIVEL', 'Nível final do personagem'],
-      ['NIVEL_FINAL', 'Nível final (alias)'],
-      ['NIVEL_AVALIADO', 'Nível sendo avaliado na progressão'],
-      ['PROFICIENCIA', resolveLabel('indicator:proficiency', 'Proficiência')],
-      ['MOD_CONJURACAO', 'Modificador de conjuração'],
-      ['BONUS_DT', 'Bônus global da DT']
-    ];
-    for (const a of ABILITIES) {
-      const n = resolveLabel(`attribute:${a.key}`, a.label);
-      result.push([a.short, `${n}: valor`], [`MOD_${a.short}`, `${n}: modificador`]);
+    const result: Array<[string, string]> = [];
+    if (!hidden('field:info.level')) {
+      result.push(
+        ['NIVEL', `${levelLabel} (efetivo)`],
+        ['NIVEL_FINAL', `${levelLabel} final`],
+        ['NIVEL_AVALIADO', `${levelLabel} avaliado na progressão`],
+        ['NIVEL_BRUTO', `${levelLabel} (valor bruto)`]
+      );
     }
-    for (const id of targetIds(c).filter(id => !id.startsWith('attribute:'))) {
+    if (!hidden('indicator:proficiency')) {
+      result.push(['PROFICIENCIA', resolveLabel('indicator:proficiency', 'Proficiência')]);
+    }
+    if (!hidden('spellcasting')) {
+      if (!hideAttrMods) result.push(['MOD_CONJURACAO', 'Modificador de conjuração']);
+      result.push(['BONUS_DT', `Bônus global (${resolveLabel('metric:dt', 'DT de magias')})`]);
+    }
+    for (const a of ABILITIES) {
+      if (hidden(`attribute:${a.key}`)) continue;
+      const n = resolveLabel(`attribute:${a.key}`, a.label);
+      result.push([a.short, `${n}: valor`]);
+      if (!hideAttrMods) result.push([`MOD_${a.short}`, `${n}: modificador`]);
+    }
+    for (const id of targetIds(c).filter(id => !id.startsWith('attribute:') && !hidden(id))) {
       result.push([referenceFor(id), `${resolveTargetName(id)}${id.startsWith('resource:') ? ': máximo' : ''}`]);
     }
     if (rulesDialog?.kind === 'spell') {
@@ -373,9 +389,11 @@ export const RulesDialog: React.FC = () => {
                     onChange={e => setSpellResistance(e.target.value)}
                   >
                     <option value="">Nenhuma resistência definida</option>
-                    {ABILITIES.map(a => (
+                    {ABILITIES.filter(
+                      a => a.key === spellResistance || !isComponentHidden(c, appearance, `save:${a.key}`)
+                    ).map(a => (
                       <option key={a.key} value={a.key}>
-                        {label(`attribute:${a.key}`, a.label)}
+                        {label(`save:${a.key}`, label(`attribute:${a.key}`, a.label))}
                       </option>
                     ))}
                   </select>
@@ -437,11 +455,13 @@ export const RulesDialog: React.FC = () => {
               <label>
                 Característica afetada
                 <select name="target" value={effTarget} onChange={e => setEffTarget(e.target.value)}>
-                  {targetIds(c).map(id => (
-                    <option key={id} value={id}>
-                      {targetName(id)}
-                    </option>
-                  ))}
+                  {targetIds(c)
+                    .filter(id => id === effTarget || !isComponentHidden(c, appearance, id))
+                    .map(id => (
+                      <option key={id} value={id}>
+                        {targetName(id)}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label>

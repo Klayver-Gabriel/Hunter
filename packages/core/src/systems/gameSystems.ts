@@ -410,7 +410,21 @@ export function resolveSystemDocument(
 
   character.attributes = objectMerge(profile.config.attributes.values, attributeOverrides || {}) as Record<AbilityKey, number>;
   character.resources = objectMerge(profile.config.resources, resourceOverrides || []) as Resource[];
-  character.calculations = objectMerge(profile.config.calculations, calculationOverrides || {}) as CalculationsConfig;
+  const sanitizedCalcOverrides = isObject(calculationOverrides)
+    ? structuredClone(calculationOverrides)
+    : {};
+  // Never let a legacy `presets: null` override wipe out presets added to the system profile.
+  if (sanitizedCalcOverrides.presets === null) {
+    delete sanitizedCalcOverrides.presets;
+  }
+  character.calculations = objectMerge(profile.config.calculations, sanitizedCalcOverrides) as CalculationsConfig;
+  if (Array.isArray(profile.config.calculations.presets) && profile.config.calculations.presets.length > 0) {
+    const basePresets = structuredClone(profile.config.calculations.presets);
+    const overridePresets = sanitizedCalcOverrides.presets;
+    character.calculations.presets = Array.isArray(overridePresets)
+      ? (objectMerge(basePresets, overridePresets) as CalculationsConfig['presets'])
+      : basePresets;
+  }
   character.skillTables = {
     activeId: profile.id,
     templates: { [profile.id]: mergeRows(profile.config.skills, skillOverrides, profile.id) }
@@ -479,22 +493,246 @@ export function captureSystemOverrides(
   return result;
 }
 
+export interface PromoteToSystemOptions {
+  includeSkills?: boolean;
+  includeCalculations?: boolean;
+  includeAppearance?: boolean;
+  includeAttributes?: boolean;
+  includeResources?: boolean;
+}
+
+export interface SystemTemplateBundle {
+  format: 'cheets-system-template';
+  version: 1;
+  title: string;
+  config: SystemProfileConfig;
+}
+
+const CHARACTER_ONLY_APPEARANCE_RE = /^(?:spell:|record:(?:weapons|armors|powers|spells|journal|buffs):)/;
+
+function sanitizeSkillsFromSheet(character: Character, appearance: SheetAppearance): SkillTemplateRow[] {
+  const activeId = character.skillTables?.activeId || character.systemId || 'dnd5e';
+  const rawSkills = character.skillTables?.templates?.[activeId] || defaultSkills('dnd5e');
+  return rawSkills.map(row => {
+    const customLabel = appearance.components[`skill:${row.key}`]?.label?.trim();
+    return {
+      key: row.key,
+      name: customLabel || row.name.trim(),
+      ability: row.ability,
+      bonus: Number(row.bonus) || 0,
+      trainingSteps: normalizeTrainingSteps(row.trainingSteps, activeId)
+    };
+  });
+}
+
+function sanitizeCalculationsFromSheet(
+  character: Character,
+  validSkillKeys: Set<string>,
+  validResourceIds: Set<string>
+): CalculationsConfig {
+  const source = structuredClone(character.calculations || createCalculations());
+  const cleanedRules: CalculationsConfig['rules'] = {};
+  for (const [id, rule] of Object.entries(source.rules || {})) {
+    if (id.startsWith('spell:')) continue;
+    if (id.startsWith('skill:') && !validSkillKeys.has(id.slice(6))) continue;
+    if (id.startsWith('resource:') && !validResourceIds.has(id.slice(9))) continue;
+    const nextRule = structuredClone(rule);
+    delete nextRule.history;
+    cleanedRules[id] = nextRule;
+  }
+  const cleanedRolls: NonNullable<CalculationsConfig['rolls']> = {};
+  for (const [id, roll] of Object.entries(source.rolls || {})) {
+    if (id.startsWith('spell:')) continue;
+    if (id.startsWith('skill:') && !validSkillKeys.has(id.slice(6))) continue;
+    cleanedRolls[id] = structuredClone(roll);
+  }
+  const cleanedPresets = Array.isArray(source.presets)
+    ? source.presets.map(preset => {
+        const presetRules: CalculationsConfig['rules'] = {};
+        for (const [id, rule] of Object.entries(preset.rules || {})) {
+          if (id.startsWith('spell:')) continue;
+          if (id.startsWith('skill:') && !validSkillKeys.has(id.slice(6))) continue;
+          if (id.startsWith('resource:') && !validResourceIds.has(id.slice(9))) continue;
+          const nextRule = structuredClone(rule);
+          delete nextRule.history;
+          presetRules[id] = nextRule;
+        }
+        return {
+          ...structuredClone(preset),
+          rules: presetRules
+        };
+      })
+    : undefined;
+  return {
+    ...createCalculations(),
+    ...source,
+    rules: cleanedRules,
+    rolls: cleanedRolls,
+    ...(cleanedPresets && cleanedPresets.length > 0 ? { presets: cleanedPresets } : {}),
+    activePresetId: null
+  };
+}
+
+function sanitizeAppearanceFromSheet(appearance: SheetAppearance, validSkillKeys: Set<string>): SheetAppearance {
+  const validated = validateAppearance(appearance);
+  const components: SheetAppearance['components'] = {};
+  for (const [id, entry] of Object.entries(validated.components)) {
+    if (CHARACTER_ONLY_APPEARANCE_RE.test(id)) continue;
+    if (id.startsWith('skill:') && !validSkillKeys.has(id.slice(6))) continue;
+    components[id] = structuredClone(entry);
+  }
+  return {
+    version: 1,
+    components,
+    layouts: structuredClone(validated.layouts)
+  };
+}
+
+function sanitizeResourcesFromSheet(character: Character): Resource[] {
+  return (character.resources || DEFAULT_RESOURCES).map(r => {
+    const max = Number.isFinite(Number(r.baseMax)) ? Number(r.baseMax) : Number(r.max) || 0;
+    const next: Resource = {
+      id: r.id,
+      name: String(r.name || 'Recurso').trim() || 'Recurso',
+      type: r.type,
+      current: max,
+      max,
+      removable: r.removable
+    };
+    if (r.originalName) next.originalName = r.originalName;
+    return next;
+  });
+}
+
+function sanitizeAttributesFromSheet(
+  character: Character,
+  appearance: SheetAppearance
+): SystemAttributesConfig {
+  const values = Object.fromEntries(
+    ATTRS.map(key => [key, Number.isFinite(Number(character.attributes[key])) ? Number(character.attributes[key]) : 10])
+  ) as Record<AbilityKey, number>;
+  const labels: Partial<Record<AbilityKey, string>> = {};
+  for (const key of ATTRS) {
+    const customLabel = appearance.components[`attribute:${key}`]?.label?.trim();
+    if (customLabel) labels[key] = customLabel.slice(0, 120);
+  }
+  return { values, labels };
+}
+
+export function buildSystemConfigFromSheet(
+  document: SheetDocumentLike,
+  baseConfig?: SystemProfileConfig,
+  options: PromoteToSystemOptions = {}
+): SystemProfileConfig {
+  const {
+    includeSkills = true,
+    includeCalculations = true,
+    includeAppearance = true,
+    includeAttributes = true,
+    includeResources = true
+  } = options;
+
+  const fallback = baseConfig ? structuredClone(baseConfig) : createDefaultSystem('dnd5e').config;
+  const character = document.character;
+  const appearance = validateAppearance(document.sheetAppearance || createAppearance());
+
+  const skills = includeSkills ? sanitizeSkillsFromSheet(character, appearance) : fallback.skills;
+  const validSkillKeys = new Set(skills.map(s => s.key));
+
+  const resources = includeResources ? sanitizeResourcesFromSheet(character) : fallback.resources;
+  const validResourceIds = new Set(resources.map(r => r.id));
+
+  const calculations = includeCalculations
+    ? sanitizeCalculationsFromSheet(character, validSkillKeys, validResourceIds)
+    : (() => {
+        const cloned = structuredClone(fallback.calculations);
+        for (const key of Object.keys(cloned.rules || {})) {
+          if (key.startsWith('skill:') && !validSkillKeys.has(key.slice(6))) delete cloned.rules[key];
+          if (key.startsWith('resource:') && !validResourceIds.has(key.slice(9))) delete cloned.rules[key];
+        }
+        for (const key of Object.keys(cloned.rolls || {})) {
+          if (key.startsWith('skill:') && !validSkillKeys.has(key.slice(6))) delete cloned.rolls![key];
+        }
+        return cloned;
+      })();
+
+  const attributes = includeAttributes
+    ? sanitizeAttributesFromSheet(character, appearance)
+    : fallback.attributes;
+
+  const nextAppearance = includeAppearance
+    ? sanitizeAppearanceFromSheet(appearance, validSkillKeys)
+    : fallback.appearance;
+
+  const validated = validateSystemProfile({
+    id: character.systemId || 'custom_system',
+    title: character.systemTitle || 'Sistema personalizado',
+    revision: 1,
+    config: {
+      skills,
+      calculations,
+      appearance: nextAppearance,
+      attributes,
+      resources
+    }
+  });
+  return validated.config;
+}
+
+export function exportSystemTemplateBundle(
+  profile: Pick<SystemProfile, 'title' | 'config'>
+): SystemTemplateBundle {
+  const validated = validateSystemProfile({
+    id: 'template_export',
+    title: profile.title || 'Sistema personalizado',
+    revision: 1,
+    config: profile.config
+  });
+  return {
+    format: 'cheets-system-template',
+    version: 1,
+    title: validated.title,
+    config: validated.config
+  };
+}
+
+export function parseSystemTemplateBundle(raw: unknown): {
+  title: string;
+  config: SystemProfileConfig;
+} {
+  assertSafeTree(raw);
+  if (!isObject(raw)) {
+    throw new Error('Arquivo de template de sistema inválido.');
+  }
+  const candidateConfig = raw.config;
+  const candidateTitle = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : 'Sistema importado';
+  const validated = validateSystemProfile({
+    id: typeof raw.id === 'string' && idPattern.test(raw.id) ? raw.id : 'imported_system',
+    title: candidateTitle,
+    revision: 1,
+    config: candidateConfig
+  });
+  return {
+    title: validated.title,
+    config: validated.config
+  };
+}
+
 export function systemDefaultsFromCharacter(
   character: Character,
   appearance: SheetAppearance = createAppearance()
 ): SystemProfile {
   const activeId = character.skillTables?.activeId || 'dnd5e';
+  const config = buildSystemConfigFromSheet({
+    formatVersion: 1,
+    character,
+    sheetAppearance: appearance
+  });
   return validateSystemProfile({
     id: character.systemId || activeId,
     title: character.systemTitle || 'Novo sistema',
     revision: 1,
-    config: {
-      skills: character.skillTables?.templates?.[activeId] || defaultSkills('dnd5e'),
-      calculations: character.calculations || createCalculations(),
-      appearance,
-      attributes: { values: { ...character.attributes }, labels: {} },
-      resources: character.resources || DEFAULT_RESOURCES
-    }
+    config
   });
 }
 
@@ -528,6 +766,12 @@ export function legacySystemOverrides(character: Character): {
     JSON.stringify(original.attributeModifier) !== JSON.stringify(standard.attributeModifier)
   ) {
     calculations.attributeModifier = structuredClone(original.attributeModifier);
+  }
+  if (original.leveling) {
+    calculations.leveling = structuredClone(original.leveling);
+  }
+  if (Array.isArray(original.presets) && original.presets.length > 0) {
+    calculations.presets = structuredClone(original.presets);
   }
   if ((original.characteristics || []).length) calculations.characteristics = structuredClone(original.characteristics);
   if (JSON.stringify(original.spellcasting) !== JSON.stringify(standard.spellcasting)) {

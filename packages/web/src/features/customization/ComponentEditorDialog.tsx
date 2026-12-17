@@ -6,9 +6,11 @@ import {
   displayName,
   findCalculableComponent,
   getCalculableComponents,
+  isComponentHidden,
   isRollableTarget,
   previewComponentConfiguration,
   referenceFor,
+  resolveLevelingConfig,
   type CalculationMode,
   type CalculationRule,
   type ComponentConfigurationPatch,
@@ -120,20 +122,43 @@ export const ComponentEditorDialog: React.FC = () => {
   const variables = useMemo(() => {
     if (!resolvedComponent) return [] as Array<[string, string]>;
     const { working, component } = resolvedComponent;
+    const ch = working.character;
+    const app = working.sheetAppearance;
+    const hidden = (id: string) => isComponentHidden(ch, app, id);
+    const leveling = resolveLevelingConfig(ch.calculations.leveling);
+    const levelLabel = displayName(ch, app, 'field:info.level', leveling.label);
+    const profLabel = displayName(ch, app, 'indicator:proficiency', 'Proficiência');
+    const dtLabel = displayName(ch, app, 'metric:dt', 'DT de magias');
+    const hideAttrMods = ch.calculations.attributeModifier?.mode === 'none';
+
     const result: Array<[string, string]> = [
-      ['VALOR_PADRAO', 'Cálculo padrão deste componente'],
-      ['NIVEL', 'Nível do personagem'],
-      ['NIVEL_FINAL', 'Nível final'],
-      ['NIVEL_AVALIADO', 'Nível avaliado na progressão'],
-      ['PROFICIENCIA', 'Proficiência'],
-      ['MOD_CONJURACAO', 'Modificador de conjuração'],
-      ['BONUS_DT', 'Bônus global da DT']
+      ['VALOR_PADRAO', 'Cálculo padrão deste componente']
     ];
+    if (!hidden('field:info.level')) {
+      result.push(
+        ['NIVEL', `${levelLabel} (efetivo)`],
+        ['NIVEL_FINAL', `${levelLabel} final`],
+        ['NIVEL_AVALIADO', `${levelLabel} avaliado na progressão`],
+        ['NIVEL_BRUTO', `${levelLabel} (valor bruto)`]
+      );
+    }
+    if (!hidden('indicator:proficiency')) {
+      result.push(['PROFICIENCIA', profLabel]);
+    }
+    if (!hidden('spellcasting')) {
+      if (!hideAttrMods) result.push(['MOD_CONJURACAO', `Modificador de conjuração (${dtLabel})`]);
+      result.push(['BONUS_DT', `Bônus global (${dtLabel})`]);
+    }
     for (const a of ABILITIES) {
-      const n = displayName(working.character, working.sheetAppearance, `attribute:${a.key}`, a.label);
-      result.push([a.short, `${n}: valor`], [`MOD_${a.short}`, `${n}: modificador`]);
+      if (hidden(`attribute:${a.key}`)) continue;
+      const n = displayName(ch, app, `attribute:${a.key}`, a.label);
+      result.push([a.short, `${n}: valor`]);
+      if (!hideAttrMods) {
+        result.push([`MOD_${a.short}`, `${n}: modificador`]);
+      }
     }
     for (const c of getCalculableComponents(working)) {
+      if (c.hidden) continue;
       if (c.id !== component.id) {
         result.push([referenceFor(c.id), `${c.name}${c.kind === 'resource' ? ': máximo' : ''}`]);
       }
@@ -146,6 +171,33 @@ export const ComponentEditorDialog: React.FC = () => {
     }
     return result;
   }, [resolvedComponent]);
+
+  const allVariableLabels = useMemo(() => {
+    const map = new Map<string, string>(variables);
+    if (!resolvedComponent) return map;
+    const { working } = resolvedComponent;
+    const ch = working.character;
+    const app = working.sheetAppearance;
+    const leveling = resolveLevelingConfig(ch.calculations.leveling);
+    const levelLabel = displayName(ch, app, 'field:info.level', leveling.label);
+    map.set('NIVEL', levelLabel);
+    map.set('NIVEL_FINAL', `${levelLabel} final`);
+    map.set('NIVEL_AVALIADO', `${levelLabel} avaliado`);
+    map.set('NIVEL_BRUTO', `${levelLabel} bruto`);
+    map.set('PROFICIENCIA', displayName(ch, app, 'indicator:proficiency', 'Proficiência'));
+    for (const a of ABILITIES) {
+      const n = displayName(ch, app, `attribute:${a.key}`, a.label);
+      map.set(a.short, n);
+      map.set(`MOD_${a.short}`, `Mod. ${n}`);
+    }
+    for (const c of getCalculableComponents(working)) {
+      map.set(referenceFor(c.id), `${c.name}${c.kind === 'resource' ? ' (máx.)' : ''}`);
+      if (c.kind === 'resource') {
+        map.set(referenceFor(currentResourceId(c.id)), `${c.name} (atual)`);
+      }
+    }
+    return map;
+  }, [variables, resolvedComponent]);
 
   const preview = useMemo(() => {
     if (!componentEditor || !resolvedComponent) {
@@ -198,7 +250,10 @@ export const ComponentEditorDialog: React.FC = () => {
         .map(
           p =>
             `${p.label}: ${p.value}\n${Object.entries(p.variables || {})
-              .map(([k, v]) => `${k} = ${v}`)
+              .map(([k, v]) => {
+                const friendly = allVariableLabels.get(k);
+                return friendly ? `${friendly} = ${v}` : `${k} = ${v}`;
+              })
               .join('\n')}`
         )
         .join('\n')}`;
@@ -235,7 +290,8 @@ export const ComponentEditorDialog: React.FC = () => {
     bonusesText,
     minVal,
     maxVal,
-    params
+    params,
+    allVariableLabels
   ]);
 
   const handleInsertVariable = () => {
@@ -435,6 +491,7 @@ export const ComponentEditorDialog: React.FC = () => {
           {isRollableTarget(component.id) && (
             <RollConfigEditor
               character={doc.character}
+              appearance={doc.sheetAppearance}
               targetId={component.id}
               targetLabel={name || component.name}
               value={rollConfig}

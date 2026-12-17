@@ -1,5 +1,5 @@
 import type { Character } from '../character/character.js';
-import { effectiveAttributeModifier } from './calculations.js';
+import { computeEffectiveLevel, effectiveAttributeModifier } from './calculations.js';
 import * as F from './formulaEvaluator.js';
 
 export interface LegacyHpBreakdown {
@@ -22,7 +22,7 @@ export function legacyHpBreakdown(
   character: Character,
   constitution: number = character.attributes.con
 ): LegacyHpBreakdown {
-  const lvl = Math.max(1, Math.min(20, Number(character.info.level) || 1));
+  const lvl = computeEffectiveLevel(character.info.level, character.calculations?.leveling);
   const die = hitDieSides(character);
   const vitality = character.dnd.vitality;
   const con = effectiveAttributeModifier(constitution, character.calculations?.attributeModifier);

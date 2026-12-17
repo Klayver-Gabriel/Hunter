@@ -1,7 +1,7 @@
 import { ABILITIES, ARMOR_TYPES } from '../character/catalog.js';
 import type { Character } from '../character/character.js';
 import { allSkills } from '../character/skillTemplates.js';
-import { displayName } from '../character/componentCatalog.js';
+import { displayName, isComponentHidden } from '../character/componentCatalog.js';
 import type { SheetAppearance } from '../appearance/sheetAppearance.js';
 import { calculationTargets } from './calculationTargets.js';
 import type { CalculationRule } from './calculations.js';
@@ -29,6 +29,7 @@ export interface CalculableComponent {
   name: string;
   labelId: string;
   aliases: string[];
+  hidden: boolean;
   calculation: CalculationRule;
   nonNegative: boolean;
   parameters: Record<string, unknown>;
@@ -163,27 +164,50 @@ export function getCalculableComponents(document: SheetDocumentLike): Calculable
             : readPath(c, f.key)
         ])
       );
-    const fields = type.fields.map(f => ({
-      ...f,
-      label: f.key.startsWith('dnd.') ? displayName(c, appearance, `config:${f.key}`, f.label) : f.label,
-      ...(f.options
-        ? {
-            options: f.options.map(o => ({
-              ...o,
-              label: abilities.some(a => a.value === o.value)
-                ? displayName(c, appearance, `${f.key === 'dt.resistance' ? 'save' : 'attribute'}:${o.value}`, o.label)
-                : o.label
-            }))
-          }
-        : {})
-    }));
+    const fields = type.fields.map(f => {
+      const currentValue = String(parameters[f.key] ?? '');
+      const fieldLabel =
+        f.key.startsWith('dnd.saves.')
+          ? displayName(c, appearance, 'indicator:proficiency', f.label)
+          : f.key.startsWith('dnd.')
+            ? displayName(c, appearance, `config:${f.key}`, f.label)
+            : f.label;
+      return {
+        ...f,
+        label: fieldLabel,
+        ...(f.options
+          ? {
+              options: f.options
+                .filter(o => {
+                  if (!abilities.some(a => a.value === o.value)) return true;
+                  if (o.value === currentValue) return true;
+                  const targetPrefix = f.key === 'dt.resistance' ? 'save' : 'attribute';
+                  return !isComponentHidden(c, appearance, `${targetPrefix}:${o.value}`);
+                })
+                .map(o => ({
+                  ...o,
+                  label: abilities.some(a => a.value === o.value)
+                    ? displayName(
+                        c,
+                        appearance,
+                        `${f.key === 'dt.resistance' ? 'save' : 'attribute'}:${o.value}`,
+                        o.label
+                      )
+                    : o.label
+                }))
+            }
+          : {})
+      };
+    });
     const spell = kind === 'spell' ? c.spells.find(s => s.id === key) : undefined;
+    const hidden = isComponentHidden(c, appearance, id) || isComponentHidden(c, appearance, labelId);
     return {
       id,
       kind,
       name: displayName(c, appearance, labelId, spell ? `DT de ${spell.title}` : undefined),
       labelId,
       aliases,
+      hidden,
       calculation,
       nonNegative: calculation.nonNegative ?? kind === 'resource',
       parameters,

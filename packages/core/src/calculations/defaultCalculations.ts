@@ -1,7 +1,7 @@
 import { ARMOR_SLOTS, ARMOR_TYPES, SKILLS, type AbilityKey } from '../character/catalog.js';
 import type { Armor, Buff, Character, Weapon } from '../character/character.js';
 import { allSkills } from '../character/skillTemplates.js';
-import { effectiveAttributeModifier } from './calculations.js';
+import { computeEffectiveLevel, effectiveAttributeModifier } from './calculations.js';
 import { proficiencyBonus } from './formulaEvaluator.js';
 import { legacyHpBreakdown } from './legacyHpCalculator.js';
 import { masteryEffects } from './masteryCalculator.js';
@@ -51,7 +51,9 @@ export function defaultBreakdown(
     }
     return { total: r.baseMax ?? r.max };
   }
-  if (id === 'indicator:proficiency') return { total: proficiencyBonus(c.info.level) };
+  if (id === 'indicator:proficiency') {
+    return { total: proficiencyBonus(computeEffectiveLevel(c.info.level, c.calculations?.leveling)) };
+  }
   if (id === 'armor:total') return { total: equippedArmorData(c).reduce((n, a) => n + (Number(a.acBonus) || 0), 0) };
   if (id === 'metric:armor') {
     const a = c.dnd.armor;
