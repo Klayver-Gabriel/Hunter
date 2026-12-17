@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext.js';
 import { importJSON } from '../../infrastructure/jsonFiles.js';
+import { CheetsEmblem } from '../../components/brand/CheetsEmblem.js';
 
 export const RecoveryScreen: React.FC = () => {
   const { recovery, recoverLocalSheet } = useApp();
@@ -32,30 +33,44 @@ export const RecoveryScreen: React.FC = () => {
   };
 
   return (
-    <main id="app">
-      <section className="panel">
-        <h1>Não foi possível abrir sua ficha</h1>
-        <p>{recovery.error.message} Seus dados não foram substituídos.</p>
-        {recovery.loaded.raw !== null && (
-          <button type="button" className="btn" onClick={handleDownloadOriginal}>
-            Baixar original
+    <main id="app" className="recovery-shell">
+      <section className="panel recovery-card" aria-labelledby="recovery-title">
+        <div className="recovery-card__head">
+          <div className="recovery-card__emblem">
+            <CheetsEmblem variant="compact" />
+          </div>
+          <div>
+            <span className="sheet-eyebrow">Proteção de Grimório</span>
+            <h1 id="recovery-title">Não foi possível abrir sua ficha</h1>
+          </div>
+        </div>
+        <p className="recovery-card__message">
+          {recovery.error.message} Seus dados originais não foram substituídos.
+        </p>
+        <div className="btn-row recovery-card__actions">
+          {recovery.loaded.raw !== null && (
+            <button type="button" className="btn btn--primary" onClick={handleDownloadOriginal}>
+              Baixar original
+            </button>
+          )}
+          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+            Importar ficha recuperada
           </button>
-        )}
-        <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
-          Importar ficha recuperada
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json"
-          id="recovery-file"
-          hidden
-          onChange={e => void handleFileChange(e)}
-        />
-        <button type="button" className="btn" onClick={() => window.location.reload()}>
-          Tentar novamente
-        </button>
-        <p role="status">{status}</p>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json"
+            id="recovery-file"
+            hidden
+            onChange={e => void handleFileChange(e)}
+          />
+          <button type="button" className="btn btn--ghost" onClick={() => window.location.reload()}>
+            Tentar novamente
+          </button>
+        </div>
+        <p className="recovery-card__status" role="status" hidden={!status}>
+          {status}
+        </p>
       </section>
     </main>
   );

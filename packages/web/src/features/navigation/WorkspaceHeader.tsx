@@ -6,6 +6,19 @@ import {
   useApp,
   type PageKey
 } from '../../context/AppContext.js';
+import { CheetsEmblem } from '../../components/brand/CheetsEmblem.js';
+
+const AREA_MOTIFS: Record<PageKey, string> = {
+  sheets: 'Cofre de Fichas',
+  'guild-card': 'Brasão do Personagem',
+  'dnd-rules': 'Exploração & Testes',
+  equipment: 'Forja & Equipamento',
+  armory: 'Lâmina & Maestria',
+  library: 'Acervo de Arsenal',
+  records: 'Grimório & Crônicas',
+  calculations: 'Engrenagens do Sistema',
+  temporal: 'Tempo & Anomalias'
+};
 
 const DEFAULT_PAGE_TITLES: Record<PageKey, string> = {
   sheets: 'Ficha e conta',
@@ -74,14 +87,15 @@ export const WorkspaceHeader: React.FC = () => {
       </p>
 
       <header className="workspace-heading">
-        <div>
+        <div className="workspace-heading__copy">
+          <span className="workspace-heading__motif">{AREA_MOTIFS[activePage]}</span>
           <h2 id="page-title" tabIndex={-1}>
             {resolvedTitle}
           </h2>
           <p id="page-description">{resolvedDescription}</p>
         </div>
         <div className="workspace-system" id="workspace-system" hidden={!systemName}>
-          <img className="workspace-system__mark" src="/assets/icons/cheets-mark.svg" alt="" />
+          <CheetsEmblem variant="compact" className="workspace-system__mark" />
           <span>
             <small>Sistema ativo</small>
             <strong id="workspace-system-name">{systemName}</strong>

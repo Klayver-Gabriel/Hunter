@@ -11,6 +11,7 @@ import { useApp } from '../../context/AppContext.js';
 import type { SheetListItem } from '../../infrastructure/remoteApi.js';
 import { CampaignWorkspace } from './CampaignWorkspace.js';
 import { SkillTrainingStepsEditor } from '../rules/SkillTrainingStepsEditor.js';
+import { CheetsEmblem } from '../../components/brand/CheetsEmblem.js';
 
 const PIX_KEY = '09590124356';
 
@@ -18,6 +19,8 @@ export const SheetPickerPage: React.FC = () => {
   const {
     screen,
     account,
+    colorScheme,
+    toggleLightDark,
     remoteApi,
     remoteSheets,
     sharedSheets,
@@ -123,13 +126,31 @@ export const SheetPickerPage: React.FC = () => {
     >
       <div className="picker-shell">
         <aside className="picker-rail" aria-label="CHEETS">
-          <a className="picker-brand" href="#picker-title" aria-label="CHEETS — suas fichas">
-            <img className="picker-brand__mark" src="/assets/icons/cheets-mark.svg" alt="" />
-            <span className="picker-brand__text">
+          <div className="picker-brand">
+            <div className="picker-brand__mark">
+              <CheetsEmblem variant="rail" interactive />
+            </div>
+            <a className="picker-brand__text" href="#picker-title" aria-label="CHEETS — suas fichas">
               <strong>CHEETS</strong>
-            </span>
-          </a>
+              <small>Códice de Aventuras</small>
+            </a>
+          </div>
           <span className="picker-rail__ornament" aria-hidden="true" />
+          <div className="picker-rail__footer">
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm picker-rail__theme"
+              title={colorScheme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+              aria-label={colorScheme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+              onClick={toggleLightDark}
+            >
+              <span aria-hidden="true">◐</span>
+              <span>{colorScheme === 'dark' ? 'Modo claro' : 'Modo escuro'}</span>
+            </button>
+            <span className="picker-rail__dice" aria-hidden="true">
+              d4 · d6 · d8 · d12 · d20
+            </span>
+          </div>
         </aside>
 
         <div className="picker-main">
@@ -226,6 +247,19 @@ export const SheetPickerPage: React.FC = () => {
                 ? 'Você ainda não tem fichas. Crie uma ou importe um arquivo JSON.'
                 : `${remoteSheets.length} ficha${remoteSheets.length === 1 ? '' : 's'} na sua conta.`}
             </p>
+            {remoteSheets.length === 0 && (
+              <div className="picker-empty-banner" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none">
+                  <circle cx="24" cy="24" r="20" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 4" />
+                  <path d="M24 8 28.5 19.5 40 24 28.5 28.5 24 40 19.5 28.5 8 24 19.5 19.5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                  <circle cx="24" cy="24" r="3" fill="currentColor" />
+                </svg>
+                <div>
+                  <strong>Sua mesa começa aqui</strong>
+                  <span>Escolha um sistema acima e crie sua primeira ficha para iniciar a crônica.</span>
+                </div>
+              </div>
+            )}
             <div className="picker-grid" id="picker-grid">
               {remoteSheets.map(entry => {
                 const title = entry.title || 'Sem título';
@@ -337,15 +371,20 @@ export const SheetPickerPage: React.FC = () => {
           </section>
 
           {sharedSheets.length > 0 && (
-            <section className="picker-section" aria-labelledby="shared-sheets-heading">
+            <section className="picker-section picker-section--shared" aria-labelledby="shared-sheets-heading">
               <div className="picker-section__head">
+                <span className="sheet-eyebrow">Acesso em grupo</span>
                 <h2 id="shared-sheets-heading">Compartilhadas comigo</h2>
               </div>
               <div className="picker-grid" id="shared-picker-grid">
                 {sharedSheets.map(entry => {
                   const title = entry.title || 'Sem título';
                   return (
-                    <article className="picker-card" data-shared-sheet-id={entry.id} key={entry.id}>
+                    <article
+                      className="picker-card picker-card--shared"
+                      data-shared-sheet-id={entry.id}
+                      key={entry.id}
+                    >
                       <div className="picker-card__visual">
                         <span className="picker-card__portrait">
                           <span className="picker-card__icon" aria-hidden="true">
@@ -370,7 +409,9 @@ export const SheetPickerPage: React.FC = () => {
                         >
                           <strong>{title}</strong>
                           <span className="picker-card__open-hint">
-                            {entry.ownerName} · {entry.campaignTitle} ·{' '}
+                            {entry.ownerName} · {entry.campaignTitle}
+                          </span>
+                          <span className={`role-badge ${entry.canEdit ? 'role-badge--edit' : 'role-badge--view'}`}>
                             {entry.canEdit ? 'Pode editar' : 'Somente visualização'}
                           </span>
                         </button>

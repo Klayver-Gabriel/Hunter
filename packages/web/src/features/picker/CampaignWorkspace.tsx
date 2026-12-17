@@ -139,12 +139,20 @@ export const CampaignWorkspace: React.FC = () => {
               const pendingReq = remoteCampaigns.requests.find(r => r.campaignId === campaign.id);
               const invite = invitesByCampaign[campaign.id];
               return (
-                <article className="campaign-card" data-campaign-id={campaign.id} key={campaign.id}>
+                <article
+                  className={`campaign-card campaign-card--${campaign.role}`}
+                  data-campaign-id={campaign.id}
+                  key={campaign.id}
+                >
                   <div className="campaign-card__copy">
-                    <h3>{campaign.title}</h3>
+                    <div className="campaign-card__title-row">
+                      <h3>{campaign.title}</h3>
+                      <span className={`role-badge role-badge--${campaign.role}`}>
+                        {campaign.role === 'master' ? 'Mestre' : 'Jogador'}
+                      </span>
+                    </div>
                     <p>
-                      {campaign.role === 'master' ? 'Mestre' : 'Jogador'} · {campaign.memberCount}{' '}
-                      integrante{campaign.memberCount === 1 ? '' : 's'}
+                      {campaign.memberCount} integrante{campaign.memberCount === 1 ? '' : 's'}
                     </p>
                     {pendingReq && (
                       <small className="campaign-card__pending">

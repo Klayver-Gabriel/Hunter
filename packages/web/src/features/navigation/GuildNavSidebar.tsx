@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { displayName } from '@cheets/core';
 import { EQUIPMENT_PAGES, useApp, type PageKey } from '../../context/AppContext.js';
+import { CheetsEmblem } from '../../components/brand/CheetsEmblem.js';
 
 export const GuildNavSidebar: React.FC = () => {
   const {
@@ -172,8 +173,11 @@ export const GuildNavSidebar: React.FC = () => {
           aria-label="CHEETS — visão geral"
           onClick={handleLinkClick('guild-card')}
         >
-          <img className="guild-nav__symbol" src="/assets/icons/cheets-mark.svg" alt="" />
-          <span className="guild-nav__wordmark">CHEETS</span>
+          <CheetsEmblem variant="compact" className="guild-nav__symbol" />
+          <span className="guild-nav__brand-copy">
+            <span className="guild-nav__wordmark">CHEETS</span>
+            <small className="guild-nav__submark">Códice RPG</small>
+          </span>
         </a>
 
         <div className="guild-nav__links">
@@ -187,6 +191,7 @@ export const GuildNavSidebar: React.FC = () => {
                 key={item.key}
                 className="guild-nav__link"
                 data-page-link=""
+                data-nav-area={item.key}
                 data-component-hidden={item.hidden ? '' : undefined}
                 href={`#${item.key}`}
                 aria-controls={`page-${item.key}`}
@@ -208,6 +213,7 @@ export const GuildNavSidebar: React.FC = () => {
             className="guild-nav__link"
             data-page-link=""
             data-page-key="calculations"
+            data-nav-area="calculations"
             aria-controls="page-calculations"
             aria-current={activePage === 'calculations' ? 'page' : undefined}
             aria-label="Configurações"
@@ -223,7 +229,7 @@ export const GuildNavSidebar: React.FC = () => {
         </div>
 
         <section className="guild-nav__system" id="nav-system-card" hidden={!systemName} aria-label="Sistema ativo">
-          <img className="guild-nav__system-mark" src="/assets/icons/cheets-mark.svg" alt="" />
+          <CheetsEmblem variant="compact" className="guild-nav__system-mark" />
           <span className="guild-nav__system-copy">
             <small>Sistema ativo</small>
             <strong id="nav-system-name">{systemName}</strong>

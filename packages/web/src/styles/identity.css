@@ -89,14 +89,28 @@ input, textarea, select {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-panel);
 }
-.panel { background: var(--iron-panel); border-color: var(--iron-line); }
+.panel {
+  background: var(--iron-panel);
+  border-color: var(--iron-line);
+}
 .guild-card {
-  background: var(--iron-panel-lt);
-  border-left: 2px solid var(--guild-gold-dim);
+  background:
+    linear-gradient(125deg, color-mix(in srgb, var(--area-overview) 7%, transparent), transparent 46%),
+    var(--iron-panel-lt);
+  border-left: 3px solid var(--area-overview);
   box-shadow: var(--shadow-panel);
 }
-.panel__header { border-color: var(--iron-line); }
+.panel__header {
+  border-color: color-mix(in srgb, var(--area-active, var(--iron-line)) 30%, var(--iron-line));
+}
 .panel__title { font-size: 1.24rem; }
+.save-indicator {
+  border-color: color-mix(in srgb, var(--area-active, var(--accent-cyan)) 42%, var(--iron-line));
+  backdrop-filter: blur(8px);
+}
+.modal, .campaign-room, .sheet-dialog, .sheet-system-dialog, .system-editor {
+  border-top: 2px solid color-mix(in srgb, var(--guild-gold) 52%, var(--iron-line));
+}
 
 .guild-nav {
   gap: var(--sp-4);
@@ -105,32 +119,52 @@ input, textarea, select {
   border-color: var(--iron-line);
   box-shadow: var(--shadow-nav);
 }
-.guild-nav .guild-nav__brand { padding-bottom: var(--sp-4); border-color: var(--iron-line); }
-.guild-nav .guild-nav__symbol { width: 46px; height: 46px; object-fit: contain; }
-.guild-nav .guild-nav__wordmark { font-family: var(--font-body); font-size: 1.02rem; letter-spacing: .16em; }
+.guild-nav .guild-nav__brand {
+  padding-bottom: var(--sp-4);
+  border-color: color-mix(in srgb, var(--guild-gold) 28%, var(--iron-line));
+}
+.guild-nav .guild-nav__symbol { width: 46px; height: 46px; flex: 0 0 46px; }
+.guild-nav__brand-copy { display: grid; gap: 1px; }
+.guild-nav .guild-nav__wordmark { font-family: var(--font-display); font-size: 1.12rem; letter-spacing: .16em; line-height: 1.1; }
+.guild-nav__submark { color: var(--guild-gold-br); font-family: var(--font-mono); font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; }
 .guild-nav__links { gap: 4px; }
 .guild-nav .guild-nav__link {
+  --nav-accent: var(--guild-gold);
   min-height: 44px;
   border-radius: var(--radius-xs);
-  transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background var(--transition-fast),
+    transform var(--dur-instant) var(--ease-out-expo);
 }
+.guild-nav .guild-nav__link[data-nav-area="sheets"] { --nav-accent: var(--area-sheets); }
+.guild-nav .guild-nav__link[data-nav-area="guild-card"] { --nav-accent: var(--area-overview); }
+.guild-nav .guild-nav__link[data-nav-area="dnd-rules"] { --nav-accent: var(--area-skills); }
+.guild-nav .guild-nav__link[data-nav-area="equipment"] { --nav-accent: var(--area-armory); }
+.guild-nav .guild-nav__link[data-nav-area="records"] { --nav-accent: var(--area-records); }
+.guild-nav .guild-nav__link[data-nav-area="temporal"] { --nav-accent: var(--area-temporal); }
+.guild-nav .guild-nav__link[data-nav-area="calculations"] { --nav-accent: var(--area-settings); }
 .guild-nav .guild-nav__link:hover {
-  border-color: var(--iron-line-lt);
-  background: var(--surface-hover);
+  border-color: color-mix(in srgb, var(--nav-accent) 44%, var(--iron-line-lt));
+  background: color-mix(in srgb, var(--nav-accent) 9%, var(--surface-hover));
   color: var(--parchment);
+  transform: translateX(2px);
 }
+.guild-nav .guild-nav__link:hover svg { color: var(--nav-accent); }
 .guild-nav__link svg, .equipment-navigation__link svg {
   width: 20px;
   height: 20px;
   stroke-width: 1.65;
+  transition: color var(--transition-fast);
 }
 .guild-nav .guild-nav__link[aria-current="page"] {
   color: var(--parchment);
-  background: color-mix(in srgb, var(--guild-gold) 10%, var(--iron-panel));
-  border-color: color-mix(in srgb, var(--guild-gold-dim) 54%, var(--iron-line));
-  box-shadow: inset 2px 0 var(--guild-gold);
+  background: color-mix(in srgb, var(--nav-accent) 14%, var(--iron-panel));
+  border-color: color-mix(in srgb, var(--nav-accent) 52%, var(--iron-line));
+  box-shadow: inset 3px 0 var(--nav-accent);
 }
-.guild-nav .guild-nav__link[aria-current="page"] svg { color: var(--guild-gold-br); }
+.guild-nav .guild-nav__link[aria-current="page"] svg { color: var(--nav-accent); }
 .guild-nav__system {
   display: flex;
   align-items: center;
@@ -157,19 +191,78 @@ input, textarea, select {
 .guild-nav__avatar { border: 1px solid var(--iron-line-lt); border-radius: 50%; }
 .guild-nav__avatar > img { border-radius: 50%; }
 
-.workspace-heading { align-items: center; gap: var(--sp-4); }
+/* Active workspace domain accent mapping */
+#app[data-active-area="sheets"] { --area-active: var(--area-sheets); }
+#app[data-active-area="guild-card"] { --area-active: var(--area-overview); }
+#app[data-active-area="dnd-rules"] { --area-active: var(--area-skills); }
+#app[data-active-area="equipment"],
+#app[data-active-area="armory"],
+#app[data-active-area="library"] { --area-active: var(--area-armory); }
+#app[data-active-area="records"] { --area-active: var(--area-records); }
+#app[data-active-area="temporal"] { --area-active: var(--area-temporal); }
+#app[data-active-area="calculations"] { --area-active: var(--area-settings); }
+
+.workspace-heading {
+  align-items: center;
+  gap: var(--sp-4);
+  padding: 6px 2px 6px 14px;
+  border-left: 3px solid var(--area-active);
+  transition: border-color var(--dur-base) var(--ease-out-expo);
+}
+.workspace-heading__copy { min-width: 0; }
+.workspace-heading__motif {
+  display: inline-block;
+  margin-bottom: 3px;
+  color: var(--area-active);
+  font-family: var(--font-mono);
+  font-size: .66rem;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
 #page-title { font-size: clamp(1.75rem, 3vw, 2.25rem); letter-spacing: -.025em; }
 #page-description { max-width: 64ch; font-size: var(--text-sm); }
 .workspace-system {
   gap: var(--sp-3);
-  padding: 8px 12px;
+  padding: 8px 14px 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--area-active) 34%, var(--iron-line));
   border-radius: var(--radius-sm);
-  background: var(--iron-panel);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--area-active) 8%, var(--iron-panel)), var(--iron-panel));
+  transition: border-color var(--transition-fast);
 }
-.workspace-system__mark { width: 42px; height: 42px; flex: 0 0 42px; background: none; object-fit: contain; }
+.workspace-system__mark { width: 42px; height: 42px; flex: 0 0 42px; background: none; }
 .workspace-system small { color: var(--parchment-faint); font-size: var(--text-xs); }
 .workspace-system strong { font-family: var(--font-display); font-size: .98rem; font-weight: 600; }
 .top-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+#app .app-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.app-footer__sigil {
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  letter-spacing: .12em;
+  color: var(--parchment-faint);
+  opacity: .55;
+  transition: opacity var(--transition-fast), color var(--transition-fast);
+}
+.app-footer:hover .app-footer__sigil { opacity: 1; color: var(--area-active); }
+
+/* Recovery screen */
+.recovery-shell { min-height: 100vh; justify-content: center; }
+.recovery-card {
+  width: min(640px, 100%);
+  margin: auto;
+  border-top: 3px solid var(--blood-bright);
+  display: grid;
+  gap: var(--sp-4);
+}
+.recovery-card__head { display: flex; align-items: center; gap: var(--sp-4); }
+.recovery-card__emblem { width: 56px; height: 56px; flex: 0 0 56px; }
+.recovery-card__message { margin: 0; color: var(--parchment-dim); }
+.recovery-card__status { margin: 0; color: var(--blood-bright); font-size: var(--text-sm); }
 
 .equipment-navigation {
   border-color: var(--iron-line);
@@ -184,8 +277,8 @@ input, textarea, select {
 }
 .equipment-navigation__link[aria-current="page"] {
   color: var(--parchment);
-  border-color: var(--iron-line-lt);
-  box-shadow: inset 0 -2px var(--guild-gold);
+  border-color: color-mix(in srgb, var(--area-armory) 52%, var(--iron-line-lt));
+  box-shadow: inset 0 -2px var(--area-armory);
 }
 
 .guild-card__name { font-size: clamp(1.75rem, 3vw, 2.3rem); }
@@ -246,13 +339,6 @@ input, textarea, select {
 }
 .tab-panel[data-view-mode="list"] .entry-card[data-entry-id]:last-child { border-bottom: var(--border-thin); }
 
-.login-card { border-color: var(--iron-line); background: var(--iron-panel); }
-.login-mark { width: clamp(92px, 20vw, 116px); }
-.login-mark img { object-fit: contain; }
-#login-title { letter-spacing: .15em; }
-.picker-rail { background: var(--void-deep); }
-.picker-brand__mark { width: clamp(76px, 8vw, 108px); aspect-ratio: 1; object-fit: contain; }
-.picker-brand__text strong { font-family: var(--font-body); font-size: 1.45rem; letter-spacing: .16em; }
 .picker-card:hover {
   border-color: var(--accent-cyan-dim);
   background: var(--surface-hover);
@@ -264,16 +350,19 @@ input, textarea, select {
 
 @media (max-width: 1100px) {
   .guild-nav { padding-inline: var(--sp-2); }
-  .guild-nav .guild-nav__link[aria-current="page"] { box-shadow: inset 0 2px var(--guild-gold); }
+  .guild-nav__brand-copy { display: none; }
+  .guild-nav .guild-nav__link:hover { transform: none; }
+  .guild-nav .guild-nav__link[aria-current="page"] { box-shadow: inset 0 2px var(--nav-accent, var(--guild-gold)); }
   .guild-nav__link svg, .equipment-navigation__link svg { width: 20px; height: 20px; }
 }
 
 @media (max-width: 720px) {
   .guild-nav { background: var(--void-deep); }
+  .guild-nav .guild-nav__link:hover { transform: none; }
   .guild-nav .guild-nav__link[aria-current="page"] {
     border-color: transparent;
-    background: color-mix(in srgb, var(--guild-gold) 11%, var(--void-deep));
-    box-shadow: inset 0 2px var(--guild-gold);
+    background: color-mix(in srgb, var(--nav-accent, var(--guild-gold)) 14%, var(--void-deep));
+    box-shadow: inset 0 2px var(--nav-accent, var(--guild-gold));
   }
   #app { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
   .workspace-heading { align-items: flex-start; }

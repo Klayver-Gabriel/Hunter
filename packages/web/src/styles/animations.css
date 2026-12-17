@@ -1,17 +1,332 @@
+/* Motion choreography for Cheet(s) — light, purposeful, GPU-friendly */
+
 @keyframes modal-in {
-  from { opacity: 0; transform: scale(0.96) translateY(6px); }
-  to   { opacity: 1; transform: scale(1) translateY(0); }
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
-.modal { animation: modal-in 0.18s ease-out both; }
+
+.modal,
+.campaign-room,
+.sheet-dialog,
+.sheet-system-dialog,
+.system-editor {
+  animation: modal-in var(--dur-fast, 180ms) var(--ease-out-expo, ease-out) both;
+}
 
 @keyframes backdrop-in {
   from { opacity: 0; }
-  to   { opacity: 1; }
+  to { opacity: 1; }
 }
-.modal-backdrop:not([hidden]) { animation: backdrop-in 0.15s ease-out both; }
+
+.modal-backdrop:not([hidden]),
+dialog::backdrop {
+  animation: backdrop-in 160ms ease-out both;
+}
 
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
-.save-indicator { animation: toast-in 0.2s ease-out both; }
+
+.save-indicator {
+  animation: toast-in var(--dur-base, 240ms) var(--ease-out-expo, ease-out) both;
+}
+
+@keyframes page-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sheet-page:not([hidden]) {
+  animation: page-reveal var(--dur-fast, 200ms) var(--ease-out-expo, ease-out) both;
+}
+
+@keyframes card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.login-card {
+  animation: card-rise 420ms var(--ease-out-expo, ease-out) both;
+}
+
+@keyframes whisper-fade {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+}
+
+/* ============================================================
+   Cheets Emblem — Mandala Astrolabe & Spinning Central d20
+   Layered CSS animations keep continuous motion smooth without
+   restarting on parent re-renders or interactive roll pulses.
+   ============================================================ */
+
+@keyframes emblem-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes emblem-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes emblem-glow-breathe {
+  0%, 100% { opacity: 0.72; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
+@keyframes emblem-d20-shimmer {
+  0%, 100% { opacity: 0.14; }
+  33% { opacity: 0.34; }
+  66% { opacity: 0.22; }
+}
+
+@keyframes emblem-d20-impulse {
+  0% { transform: rotate(0deg) scale(1); }
+  35% { transform: rotate(195deg) scale(1.1); }
+  75% { transform: rotate(345deg) scale(0.97); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes emblem-aura-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.94); }
+  50% { opacity: 0.65; transform: scale(1.04); }
+}
+
+@keyframes status-dot-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.38); opacity: 0.55; }
+}
+
+.cheets-emblem {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--accent-cyan);
+}
+
+.cheets-emblem--interactive {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cheets-emblem--interactive:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 4px;
+}
+
+.cheets-emblem__aura {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--accent-cyan) 30%, transparent) 0%,
+    color-mix(in srgb, var(--guild-gold) 14%, transparent) 46%,
+    transparent 74%
+  );
+  filter: blur(10px);
+  pointer-events: none;
+  animation: emblem-aura-pulse 6.5s ease-in-out infinite;
+}
+
+.cheets-emblem__svg {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.cheets-emblem__outer,
+.cheets-emblem__petals,
+.cheets-emblem__seal,
+.cheets-emblem__die-orbit,
+.cheets-emblem__die-tumble,
+.cheets-emblem__core-glow {
+  transform-box: view-box;
+  transform-origin: 120px 120px;
+}
+
+/* Continuous gentle motion on hero & rail variants */
+.cheets-emblem--hero .cheets-emblem__outer,
+.cheets-emblem--rail .cheets-emblem__outer {
+  animation: emblem-cw 58s linear infinite;
+}
+
+.cheets-emblem--hero .cheets-emblem__petals,
+.cheets-emblem--rail .cheets-emblem__petals {
+  animation: emblem-ccw 84s linear infinite;
+}
+
+.cheets-emblem--hero .cheets-emblem__seal,
+.cheets-emblem--rail .cheets-emblem__seal {
+  animation: emblem-cw 34s linear infinite;
+}
+
+.cheets-emblem--hero .cheets-emblem__die-orbit,
+.cheets-emblem--rail .cheets-emblem__die-orbit {
+  animation: emblem-cw 18s linear infinite;
+}
+
+.cheets-emblem--hero .cheets-emblem__core-glow,
+.cheets-emblem--rail .cheets-emblem__core-glow {
+  animation: emblem-glow-breathe 5.2s ease-in-out infinite;
+}
+
+.cheets-emblem--hero .cheets-emblem__facet-a,
+.cheets-emblem--rail .cheets-emblem__facet-a {
+  animation: emblem-d20-shimmer 4.6s ease-in-out infinite;
+}
+
+.cheets-emblem--hero .cheets-emblem__facet-b,
+.cheets-emblem--rail .cheets-emblem__facet-b {
+  animation: emblem-d20-shimmer 4.6s ease-in-out 1.5s infinite;
+}
+
+.cheets-emblem--hero .cheets-emblem__facet-c,
+.cheets-emblem--rail .cheets-emblem__facet-c {
+  animation: emblem-d20-shimmer 4.6s ease-in-out 3s infinite;
+}
+
+/* Loading state accelerates the astrolabe and die cleanly */
+.cheets-emblem--loading .cheets-emblem__outer {
+  animation: emblem-cw 14s linear infinite;
+}
+
+.cheets-emblem--loading .cheets-emblem__seal {
+  animation: emblem-ccw 6s linear infinite;
+}
+
+.cheets-emblem--loading .cheets-emblem__die-orbit {
+  animation: emblem-cw 2.6s linear infinite;
+}
+
+/* Compact emblem (sidebar / badges): calm by default, subtle glide on hover */
+.cheets-emblem--compact .cheets-emblem__die-orbit {
+  transition: transform 600ms var(--ease-out-expo);
+}
+
+.cheets-emblem--compact .cheets-emblem__outer {
+  transition: transform 900ms var(--ease-out-expo);
+}
+
+.guild-nav__brand:hover .cheets-emblem--compact .cheets-emblem__die-orbit,
+.workspace-system:hover .cheets-emblem--compact .cheets-emblem__die-orbit,
+.cheets-emblem--compact:hover .cheets-emblem__die-orbit {
+  transform: rotate(60deg);
+}
+
+.guild-nav__brand:hover .cheets-emblem--compact .cheets-emblem__outer,
+.workspace-system:hover .cheets-emblem--compact .cheets-emblem__outer,
+.cheets-emblem--compact:hover .cheets-emblem__outer {
+  transform: rotate(-18deg);
+}
+
+/* Interactive click/roll pulse on inner wrapper so outer spin never jumps */
+.cheets-emblem.is-rolling .cheets-emblem__die-tumble {
+  animation: emblem-d20-impulse 680ms var(--ease-out-expo) both;
+}
+
+.cheets-emblem__roll-face {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  fill: #f7de93;
+  text-anchor: middle;
+  dominant-baseline: central;
+  letter-spacing: -0.02em;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: #0b1424;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  animation: whisper-fade 2.4s var(--ease-out-expo) both;
+}
+
+.cheets-emblem__whisper {
+  position: absolute;
+  left: 50%;
+  bottom: -24px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--guild-gold) 45%, var(--iron-line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--void-deep) 90%, var(--iron-panel));
+  color: var(--guild-gold-br);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  z-index: 3;
+  box-shadow: var(--shadow-panel);
+  animation: whisper-fade 2.6s var(--ease-out-expo) both;
+}
+
+/* Save indicator pulse states */
+.save-indicator.saving .save-indicator__dot {
+  animation: status-dot-pulse 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cheets-emblem__outer,
+  .cheets-emblem__petals,
+  .cheets-emblem__seal,
+  .cheets-emblem__die-orbit,
+  .cheets-emblem__die-tumble,
+  .cheets-emblem__core-glow,
+  .cheets-emblem__aura,
+  .cheets-emblem__facet-a,
+  .cheets-emblem__facet-b,
+  .cheets-emblem__facet-c,
+  .save-indicator.saving .save-indicator__dot {
+    animation: none !important;
+    transition: none !important;
+  }
+}

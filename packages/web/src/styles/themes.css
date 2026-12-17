@@ -42,6 +42,24 @@
   --rank-master: #f0ce82;
   --rank-mhunter: #df8d72;
 
+  /* Intentional area palette (RPG domain accents) */
+  --area-overview: #d8b25c;
+  --area-skills: #49b892;
+  --area-armory: #e0825a;
+  --area-records: #5ab8d4;
+  --area-temporal: #a688ea;
+  --area-settings: #c79c63;
+  --area-sheets: #d4ae5e;
+  --area-active: var(--area-overview);
+
+  /* Motion tokens */
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+  --dur-instant: 120ms;
+  --dur-fast: 180ms;
+  --dur-base: 260ms;
+  --dur-slow: 420ms;
+
   /* Type */
   --font-display: "Alegreya", Georgia, serif;
   --font-body: "Source Sans 3", "Segoe UI", sans-serif;
@@ -124,6 +142,16 @@
   --rank-high: #526d83;
   --rank-master: #674f1e;
   --rank-mhunter: #963742;
+
+  /* Light mode area accents (high contrast) */
+  --area-overview: #8b651f;
+  --area-skills: #1d7a5b;
+  --area-armory: #b14d28;
+  --area-records: #1c6d87;
+  --area-temporal: #6445ab;
+  --area-settings: #7e5c2b;
+  --area-sheets: #856122;
+  --area-active: var(--area-overview);
   --shadow-panel: 0 8px 24px rgb(27 42 64 / 9%);
   --shadow-inset: inset 0 1px rgb(255 255 255 / 62%);
   --shadow-lift: 0 14px 34px rgb(27 42 64 / 16%);

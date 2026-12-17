@@ -35,7 +35,7 @@ const SAVE_STATUS_LABELS: Record<SaveIndicatorStatus, string> = {
 };
 
 const CheetsShell: React.FC = () => {
-  const { screen, mode, readOnly, removingComponents, saveStatus } = useApp();
+  const { screen, mode, activePage, readOnly, removingComponents, saveStatus } = useApp();
   const isWorkspace = screen === 'workspace';
   const isErrorStatus = saveStatus === 'error' || saveStatus === 'conflict' || saveStatus === 'expired';
 
@@ -52,6 +52,7 @@ const CheetsShell: React.FC = () => {
 
           <main
             id="app"
+            data-active-area={activePage}
             className={`${readOnly ? 'sheet-readonly' : ''} ${removingComponents ? 'is-removing-components' : ''}`.trim()}
             hidden={!isWorkspace}
           >
@@ -66,9 +67,14 @@ const CheetsShell: React.FC = () => {
             <CalculationsPage />
             <TemporalEffectsPage />
             <footer className="app-footer">
-              {mode === 'local'
-                ? 'Cheets · Armazenamento neste navegador'
-                : 'Cheets · Fichas da sua conta'}
+              <span>
+                {mode === 'local'
+                  ? 'Cheets · Armazenamento neste navegador'
+                  : 'Cheets · Fichas da sua conta'}
+              </span>
+              <span className="app-footer__sigil" aria-hidden="true">
+                ✦ d20
+              </span>
             </footer>
           </main>
 
