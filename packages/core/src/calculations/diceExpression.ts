@@ -39,12 +39,26 @@ export interface AutoDiceRule {
   maxDice: number;
 }
 
+export type DicePoolSelection = 'sum' | 'keep_highest' | 'keep_lowest';
+
+export interface ZeroDiceRule {
+  enabled: boolean;
+  count: number;
+  sides: number;
+  selection: DicePoolSelection;
+  extraPerNegative?: boolean;
+}
+
 export interface RollConfig {
   enabled: boolean;
   expression: string;
   includeTargetModifier: boolean;
+  selection?: DicePoolSelection;
   autoRules?: AutoDiceRule[];
+  zeroRule?: ZeroDiceRule;
 }
+
+const VALID_SELECTIONS: readonly DicePoolSelection[] = ['sum', 'keep_highest', 'keep_lowest'];
 
 const VALID_ABILITIES: readonly AbilityKey[] = ['for', 'des', 'con', 'int', 'sab', 'car'];
 const VALID_SOURCES: readonly AutoDiceSource[] = [
@@ -168,7 +182,11 @@ export function parseDiceExpression(rawInput: unknown, sourceLabel?: string): Di
   return terms;
 }
 
-export function formatDiceTerms(terms: readonly DiceTerm[], extraModifier = 0): string {
+export function formatDiceTerms(
+  terms: readonly DiceTerm[],
+  extraModifier = 0,
+  selection: DicePoolSelection = 'sum'
+): string {
   const parts: string[] = [];
   for (const term of terms) {
     const body = term.kind === 'dice' ? `${term.count}d${term.sides}` : String(term.value);
@@ -177,6 +195,12 @@ export function formatDiceTerms(terms: readonly DiceTerm[], extraModifier = 0): 
     } else {
       parts.push(term.sign < 0 ? `- ${body}` : `+ ${body}`);
     }
+  }
+  const hasDice = terms.some(t => t.kind === 'dice');
+  if (hasDice && selection === 'keep_highest') {
+    parts.push('(maior)');
+  } else if (hasDice && selection === 'keep_lowest') {
+    parts.push('(menor)');
   }
   if (extraModifier !== 0) {
     const abs = Math.abs(extraModifier);
@@ -272,6 +296,35 @@ export function validateAutoDiceRule(raw: unknown): AutoDiceRule {
   };
 }
 
+export function validateZeroDiceRule(raw: unknown): ZeroDiceRule {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Regra para valor zero inválida.');
+  }
+  const candidate = raw as Record<string, unknown>;
+  if (typeof candidate.enabled !== 'boolean') {
+    throw new Error('Estado da regra de valor zero deve ser booleano.');
+  }
+  const count = Number(candidate.count ?? 2);
+  if (!Number.isInteger(count) || count < 1 || count > DICE_LIMITS.maxDicePerTerm) {
+    throw new Error(`Quantidade de dados na regra de zero deve estar entre 1 e ${DICE_LIMITS.maxDicePerTerm}.`);
+  }
+  const sides = Number(candidate.sides ?? 20);
+  if (!Number.isInteger(sides) || sides < DICE_LIMITS.minSides || sides > DICE_LIMITS.maxSides) {
+    throw new Error(`Faces do dado na regra de zero devem estar entre ${DICE_LIMITS.minSides} e ${DICE_LIMITS.maxSides}.`);
+  }
+  const selection = (candidate.selection ?? 'keep_lowest') as DicePoolSelection;
+  if (!VALID_SELECTIONS.includes(selection)) {
+    throw new Error('Modo de seleção na regra de zero inválido.');
+  }
+  return {
+    enabled: candidate.enabled,
+    count,
+    sides,
+    selection,
+    ...(candidate.extraPerNegative ? { extraPerNegative: true } : {})
+  };
+}
+
 export function validateRollConfig(raw: unknown): RollConfig {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('Configuração de rolagem inválida.');
@@ -283,6 +336,10 @@ export function validateRollConfig(raw: unknown): RollConfig {
   const includeTargetModifier =
     candidate.includeTargetModifier === undefined ? true : Boolean(candidate.includeTargetModifier);
   const expression = validateDiceExpression(candidate.expression ?? '', { allowEmpty: true });
+  const selection = (candidate.selection ?? 'sum') as DicePoolSelection;
+  if (!VALID_SELECTIONS.includes(selection)) {
+    throw new Error('Modo de seleção de dados inválido.');
+  }
   const rawAutoRules = candidate.autoRules ?? [];
   if (!Array.isArray(rawAutoRules) || rawAutoRules.length > DICE_LIMITS.maxAutoRules) {
     throw new Error(`Cada elemento aceita no máximo ${DICE_LIMITS.maxAutoRules} regras automáticas de dados.`);
@@ -297,11 +354,14 @@ export function validateRollConfig(raw: unknown): RollConfig {
     seenIds.add(validated.id);
     autoRules.push(validated);
   }
+  const zeroRule = candidate.zeroRule !== undefined ? validateZeroDiceRule(candidate.zeroRule) : undefined;
 
   return {
     enabled: candidate.enabled,
     expression,
     includeTargetModifier,
-    autoRules
+    ...(selection !== 'sum' ? { selection } : {}),
+    autoRules,
+    ...(zeroRule ? { zeroRule } : {})
   };
 }

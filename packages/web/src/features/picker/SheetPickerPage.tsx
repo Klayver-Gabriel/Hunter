@@ -1,16 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ABILITIES,
-  uid,
-  validateSystemProfile,
-  type AbilityKey,
-  type SkillTemplateRow,
-  type SystemProfile
-} from '@cheets/core';
+import type { SystemProfile } from '@cheets/core';
 import { useApp } from '../../context/AppContext.js';
 import type { SheetListItem } from '../../infrastructure/remoteApi.js';
 import { CampaignWorkspace } from './CampaignWorkspace.js';
-import { SkillTrainingStepsEditor } from '../rules/SkillTrainingStepsEditor.js';
+import { SystemBuilderDialog, type SystemBuilderMode } from './SystemBuilderDialog.js';
 import { CheetsEmblem } from '../../components/brand/CheetsEmblem.js';
 
 const PIX_KEY = '09590124356';
@@ -52,13 +45,8 @@ export const SheetPickerPage: React.FC = () => {
   const [sheetSystemFeedback, setSheetSystemFeedback] = useState('');
   const sheetSystemDialogRef = useRef<HTMLDialogElement | null>(null);
 
-  // System editor dialog
-  const [editingSystem, setEditingSystem] = useState<SystemProfile | null>(null);
-  const [sysTitle, setSysTitle] = useState('');
-  const [sysSkills, setSysSkills] = useState<SkillTemplateRow[]>([]);
-  const [sysConfigJson, setSysConfigJson] = useState('');
-  const [sysError, setSysError] = useState('');
-  const systemEditorDialogRef = useRef<HTMLDialogElement | null>(null);
+  // Visual system builder dialog (create & edit)
+  const [builderMode, setBuilderMode] = useState<SystemBuilderMode | null>(null);
 
   useEffect(() => {
     if (remoteSystems.length > 0 && !remoteSystems.some(s => s.id === selectedNewSystem)) {
@@ -72,13 +60,6 @@ export const SheetPickerPage: React.FC = () => {
     if (changingEntry && !dialog.open) dialog.showModal();
     else if (!changingEntry && dialog.open) dialog.close();
   }, [changingEntry]);
-
-  useEffect(() => {
-    const dialog = systemEditorDialogRef.current;
-    if (!dialog) return;
-    if (editingSystem && !dialog.open) dialog.showModal();
-    else if (!editingSystem && dialog.open) dialog.close();
-  }, [editingSystem]);
 
   const run = async (fn: () => Promise<{ message?: string } | boolean | void>) => {
     if (busy) return false;
@@ -97,22 +78,7 @@ export const SheetPickerPage: React.FC = () => {
   };
 
   const openSystemEditor = (system: SystemProfile) => {
-    setEditingSystem(structuredClone(system));
-    setSysTitle(system.title);
-    setSysSkills(structuredClone(system.config.skills));
-    setSysConfigJson(
-      JSON.stringify(
-        {
-          calculations: system.config.calculations,
-          appearance: system.config.appearance,
-          attributes: system.config.attributes,
-          resources: system.config.resources
-        },
-        null,
-        2
-      )
-    );
-    setSysError('');
+    setBuilderMode({ kind: 'edit', profile: structuredClone(system) });
   };
 
   const systemsById = new Map(remoteSystems.map(s => [s.id, s]));
@@ -206,7 +172,16 @@ export const SheetPickerPage: React.FC = () => {
                 disabled={busy}
                 onClick={() => setSystemsOpen(prev => !prev)}
               >
-                Gerenciar sistemas
+                Sistemas ({remoteSystems.length})
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                id="picker-new-system"
+                disabled={busy}
+                onClick={() => setBuilderMode({ kind: 'create' })}
+              >
+                + Novo sistema
               </button>
               <button
                 type="button"
@@ -438,19 +413,12 @@ export const SheetPickerPage: React.FC = () => {
               </div>
               <button
                 type="button"
-                className="btn"
+                className="btn btn--primary"
                 id="system-create"
                 disabled={busy}
-                onClick={() => {
-                  const source = remoteSystems.find(item => item.id === 'dnd5e') || remoteSystems[0];
-                  if (source) {
-                    void run(() =>
-                      createSystemProfile({ title: 'Novo sistema', config: structuredClone(source.config) })
-                    );
-                  }
-                }}
+                onClick={() => setBuilderMode({ kind: 'create' })}
               >
-                Criar sistema
+                + Criar sistema
               </button>
             </header>
             <p>Perícias, cálculos, atributos, recursos e aparência compartilhados pelas fichas vinculadas.</p>
@@ -636,214 +604,14 @@ export const SheetPickerPage: React.FC = () => {
         </form>
       </dialog>
 
-      <dialog
-        ref={systemEditorDialogRef}
-        className="system-editor"
-        id="system-editor"
-        aria-labelledby="system-editor-title"
-        onClose={() => setEditingSystem(null)}
-        onClick={e => {
-          if (e.target === e.currentTarget) setEditingSystem(null);
-        }}
-      >
-        <form
-          id="system-editor-form"
-          onSubmit={async event => {
-            event.preventDefault();
-            if (!editingSystem) return;
-            try {
-              const advanced = JSON.parse(sysConfigJson) as Record<string, unknown>;
-              const next = validateSystemProfile({
-                ...editingSystem,
-                title: sysTitle,
-                config: {
-                  ...advanced,
-                  skills: sysSkills.map(s => ({
-                    ...s,
-                    name: s.name.trim(),
-                    bonus: Number(s.bonus),
-                    trainingSteps: (s.trainingSteps || []).map(step => ({
-                      id: step.id,
-                      name: step.name.trim(),
-                      bonus: Number(step.bonus),
-                      ...(step.rollExpression?.trim()
-                        ? { rollExpression: step.rollExpression.trim() }
-                        : {})
-                    }))
-                  }))
-                }
-              });
-              const ok = await run(() => saveSystemProfile(next));
-              if (ok) setEditingSystem(null);
-            } catch (error) {
-              setSysError(error instanceof Error ? error.message : String(error));
-            }
-          }}
-        >
-          <header>
-            <div>
-              <span className="sheet-eyebrow">Sistema da conta</span>
-              <h2 id="system-editor-title">Editar sistema</h2>
-            </div>
-            <button
-              type="button"
-              className="sheet-dialog-close"
-              data-system-close=""
-              aria-label="Fechar"
-              onClick={() => setEditingSystem(null)}
-            >
-              ×
-            </button>
-          </header>
-
-          <label className="system-title-field">
-            Título
-            <input
-              name="title"
-              maxLength={120}
-              required
-              value={sysTitle}
-              onChange={e => setSysTitle(e.target.value)}
-            />
-          </label>
-
-          <div className="system-skills-heading">
-            <h3>Perícias</h3>
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              id="system-skill-add"
-              onClick={() =>
-                setSysSkills(prev => [
-                  ...prev,
-                  {
-                    key: uid('skill'),
-                    name: 'Nova perícia',
-                    ability: 'int',
-                    bonus: 0,
-                    trainingSteps: [{ id: uid('step'), name: 'Treinado', bonus: 2 }]
-                  }
-                ])
-              }
-            >
-              + Perícia
-            </button>
-          </div>
-
-          <div className="system-skill-rows" id="system-skill-rows">
-            {sysSkills.map((skill, idx) => (
-              <div className="system-skill-row" data-skill-key={skill.key} key={skill.key}>
-                <label>
-                  Perícia
-                  <input
-                    data-skill-name=""
-                    value={skill.name}
-                    maxLength={120}
-                    required
-                    onChange={e =>
-                      setSysSkills(prev =>
-                        prev.map((s, i) => (i === idx ? { ...s, name: e.target.value } : s))
-                      )
-                    }
-                  />
-                </label>
-                <label>
-                  Atributo
-                  <select
-                    data-skill-ability=""
-                    value={skill.ability}
-                    onChange={e =>
-                      setSysSkills(prev =>
-                        prev.map((s, i) =>
-                          i === idx ? { ...s, ability: e.target.value as AbilityKey } : s
-                        )
-                      )
-                    }
-                  >
-                    {ABILITIES.map(a => (
-                      <option key={a.key} value={a.key}>
-                        {a.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Bônus
-                  <input
-                    data-skill-bonus=""
-                    type="number"
-                    step="any"
-                    value={skill.bonus}
-                    required
-                    onChange={e =>
-                      setSysSkills(prev =>
-                        prev.map((s, i) => (i === idx ? { ...s, bonus: Number(e.target.value) } : s))
-                      )
-                    }
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--sm"
-                  data-skill-remove=""
-                  onClick={() => setSysSkills(prev => prev.filter((_, i) => i !== idx))}
-                >
-                  Remover
-                </button>
-                <SkillTrainingStepsEditor
-                  skillKey={skill.key}
-                  skillName={skill.name}
-                  steps={skill.trainingSteps || []}
-                  onChange={nextSteps =>
-                    setSysSkills(prev =>
-                      prev.map((s, i) => (i === idx ? { ...s, trainingSteps: nextSteps } : s))
-                    )
-                  }
-                  onApplyToAll={templateSteps =>
-                    setSysSkills(prev =>
-                      prev.map(s => ({
-                        ...s,
-                        trainingSteps: templateSteps.map(step => ({ ...step }))
-                      }))
-                    )
-                  }
-                />
-              </div>
-            ))}
-          </div>
-
-          <details className="system-advanced">
-            <summary>Outras regras, atributos, recursos e aparência</summary>
-            <p>Edite estes dados em JSON. Os valores atuais do personagem permanecem na ficha.</p>
-            <label htmlFor="system-config-json">Configuração adicional</label>
-            <textarea
-              id="system-config-json"
-              rows={16}
-              spellCheck={false}
-              value={sysConfigJson}
-              onChange={e => setSysConfigJson(e.target.value)}
-            />
-          </details>
-
-          <p className="system-editor-error" id="system-editor-error" role="alert" hidden={!sysError}>
-            {sysError}
-          </p>
-
-          <footer>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              data-system-close=""
-              onClick={() => setEditingSystem(null)}
-            >
-              Cancelar
-            </button>
-            <button type="submit" className="btn" disabled={busy}>
-              Salvar sistema
-            </button>
-          </footer>
-        </form>
-      </dialog>
+      <SystemBuilderDialog
+        mode={builderMode}
+        existingSystems={remoteSystems}
+        busy={busy}
+        onClose={() => setBuilderMode(null)}
+        onCreate={input => run(() => createSystemProfile(input))}
+        onSave={profile => run(() => saveSystemProfile(profile))}
+      />
     </main>
   );
 };

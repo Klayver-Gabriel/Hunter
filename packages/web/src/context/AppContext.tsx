@@ -132,7 +132,7 @@ export interface VirtualTableRoll {
   targetId: string;
   targetLabel: string;
   formula: string;
-  dice: Array<{ sides: number; value: number; sign: 1 | -1; sourceLabel?: string }>;
+  dice: Array<{ sides: number; value: number; sign: 1 | -1; kept?: boolean; sourceLabel?: string }>;
   modifier: number;
   modifierLabel: string;
   total: number;

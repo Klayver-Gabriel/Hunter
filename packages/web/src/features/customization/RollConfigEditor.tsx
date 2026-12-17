@@ -11,7 +11,9 @@ import {
   type AutoDiceRule,
   type AutoDiceSource,
   type Character,
-  type RollConfig
+  type DicePoolSelection,
+  type RollConfig,
+  type ZeroDiceRule
 } from '@cheets/core';
 
 interface RollConfigEditorProps {
@@ -38,6 +40,12 @@ const OPERATOR_LABELS: Record<AutoDiceOperator, string> = {
   divide_floor: 'Dividir por (arredondado p/ baixo)'
 };
 
+const SELECTION_LABELS: Record<DicePoolSelection, string> = {
+  sum: 'Somar todos os dados',
+  keep_highest: 'Pegar apenas o maior dado (ex.: Ordem / Vantagem)',
+  keep_lowest: 'Pegar apenas o menor dado (Desvantagem)'
+};
+
 export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
   character,
   targetId,
@@ -62,6 +70,22 @@ export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
   const plan = resolveTargetRollPlan(previewCharacter, targetId, targetLabel);
 
   const autoRules = value.autoRules || [];
+  const selection: DicePoolSelection = value.selection ?? 'sum';
+  const zeroRule: ZeroDiceRule = value.zeroRule || {
+    enabled: false,
+    count: 2,
+    sides: 20,
+    selection: 'keep_lowest',
+    extraPerNegative: true
+  };
+
+  const updateZeroRule = (patch: Partial<ZeroDiceRule>) => {
+    const next: ZeroDiceRule = { ...zeroRule, ...patch };
+    onChange({
+      ...value,
+      zeroRule: next.enabled ? next : undefined
+    });
+  };
 
   const updateRule = (index: number, patch: Partial<AutoDiceRule>) => {
     const next = autoRules.map((rule, i) => (i === index ? { ...rule, ...patch } : rule));
@@ -123,6 +147,29 @@ export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
               {expressionError}
             </p>
           )}
+
+          <label className="roll-config-editor__field">
+            Seleção dos dados rolados
+            <select
+              data-roll-selection=""
+              value={selection}
+              onChange={e => {
+                const nextSelection = e.target.value as DicePoolSelection;
+                onChange({
+                  ...value,
+                  selection: nextSelection === 'sum' ? undefined : nextSelection
+                });
+              }}
+            >
+              {(Object.entries(SELECTION_LABELS) as Array<[DicePoolSelection, string]>).map(
+                ([sel, text]) => (
+                  <option key={sel} value={sel}>
+                    {text}
+                  </option>
+                )
+              )}
+            </select>
+          </label>
 
           <label className="component-checkbox">
             <input
@@ -295,6 +342,74 @@ export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
                 </div>
               );
             })}
+
+            {autoRules.length > 0 && (
+              <div className="roll-zero-rule">
+                <label className="component-checkbox">
+                  <input
+                    type="checkbox"
+                    data-roll-zero-enabled=""
+                    checked={zeroRule.enabled}
+                    onChange={e => updateZeroRule({ enabled: e.target.checked })}
+                  />
+                  Regra especial quando a quantidade automática for ≤ 0 (ex.: atributo 0 → rolar 2d20 e pegar o menor)
+                </label>
+
+                {zeroRule.enabled && (
+                  <div className="roll-zero-rule__controls">
+                    <div className="roll-auto-rule__row roll-auto-rule__row--dice">
+                      <label>
+                        Dados
+                        <input
+                          type="number"
+                          min={1}
+                          max={DICE_LIMITS.maxDicePerTerm}
+                          step={1}
+                          value={zeroRule.count}
+                          onChange={e => updateZeroRule({ count: Math.max(1, Number(e.target.value) || 2) })}
+                        />
+                      </label>
+                      <label>
+                        Faces (dN)
+                        <input
+                          type="number"
+                          min={DICE_LIMITS.minSides}
+                          max={DICE_LIMITS.maxSides}
+                          step={1}
+                          value={zeroRule.sides}
+                          onChange={e =>
+                            updateZeroRule({
+                              sides: Math.max(DICE_LIMITS.minSides, Number(e.target.value) || 20)
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Seleção
+                        <select
+                          value={zeroRule.selection}
+                          onChange={e =>
+                            updateZeroRule({ selection: e.target.value as DicePoolSelection })
+                          }
+                        >
+                          <option value="keep_lowest">Pegar o menor</option>
+                          <option value="keep_highest">Pegar o maior</option>
+                          <option value="sum">Somar todos</option>
+                        </select>
+                      </label>
+                    </div>
+                    <label className="component-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(zeroRule.extraPerNegative)}
+                        onChange={e => updateZeroRule({ extraPerNegative: e.target.checked })}
+                      />
+                      Adicionar +1 dado por ponto abaixo de 0 (ex.: atributo -1 → {zeroRule.count + 1}d{zeroRule.sides})
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="roll-config-preview" role="status">
@@ -303,6 +418,7 @@ export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
             ) : plan.canRoll ? (
               <span>
                 Fórmula atual: <code>{plan.formula}</code>
+                {plan.zeroRuleApplied && <> · regra para valor ≤ 0 ativa</>}
                 {plan.stageExpression && (
                   <> · inclui dados do estágio atual (<code>{plan.stageExpression}</code>)</>
                 )}

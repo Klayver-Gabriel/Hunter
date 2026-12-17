@@ -226,6 +226,7 @@ export function createDefault(): Character {
     calculations: {
       rules: {},
       rolls: {},
+      attributeModifier: { mode: 'dnd5e' },
       characteristics: [],
       spellcasting: { ability: 'int', formula: '8 + PROFICIENCIA + MOD_CONJURACAO + BONUS_DT', bonus: 0 }
     },

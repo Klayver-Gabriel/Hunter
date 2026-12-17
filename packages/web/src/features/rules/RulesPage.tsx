@@ -35,6 +35,7 @@ export const RulesPage: React.FC = () => {
   const appearance = doc.sheetAppearance;
   const isHidden = (id: string) => Boolean(appearance.components[id]?.hidden);
   const label = (id: string, fallback: string) => displayName(c, appearance, id, fallback);
+  const hideAttrMod = c.calculations.attributeModifier?.mode === 'none';
 
   const ac = armorClassBreakdown(c);
   const initiative = initiativeBreakdown(c);
@@ -128,7 +129,11 @@ export const RulesPage: React.FC = () => {
               key={ability.key}
               className={`save-row removable-component component-removal-leaf${rollPlan.canRoll ? ' save-row--rollable' : ''}`}
               data-component-hidden={isHidden(`save:${ability.key}`) ? '' : undefined}
-              title={`${saveLabel}: modificador ${signed(result.ability)} + ${label('indicator:proficiency', 'proficiência')} ${signed(result.proficiency)}`}
+              title={
+                hideAttrMod
+                  ? `${saveLabel}: ${label('indicator:proficiency', 'proficiência')} ${signed(result.proficiency)}`
+                  : `${saveLabel}: modificador ${signed(result.ability)} + ${label('indicator:proficiency', 'proficiência')} ${signed(result.proficiency)}`
+              }
             >
               <input
                 type="checkbox"
@@ -147,7 +152,9 @@ export const RulesPage: React.FC = () => {
               <span className="save-row__parts">
                 {result.configured
                   ? 'Cálculo personalizado'
-                  : `${signed(result.ability)} atributo ${signed(result.proficiency)} ${label('indicator:proficiency', 'prof.')}`}
+                  : hideAttrMod
+                    ? `${signed(result.proficiency)} ${label('indicator:proficiency', 'prof.')}`
+                    : `${signed(result.ability)} atributo ${signed(result.proficiency)} ${label('indicator:proficiency', 'prof.')}`}
               </span>
               <strong>{signed(result.total)}</strong>
               {rollPlan.canRoll && (
@@ -218,7 +225,7 @@ export const RulesPage: React.FC = () => {
       <p className="skill-template-help" id="skill-template-help">
         {mode === 'remote'
           ? 'O sistema define perícias e cálculos. Os ajustes desta tabela ficam apenas nesta ficha.'
-          : 'Escolha uma tabela e personalize suas perícias. As tabelas usam o cálculo atual: modificador de atributo, proficiência ou expertise e bônus.'}
+          : 'Escolha uma tabela e personalize suas perícias, etapas de treinamento e bônus.'}
       </p>
       <div className="skill-legend">
         <span>● Treinamento</span>
@@ -258,7 +265,11 @@ export const RulesPage: React.FC = () => {
                     key={skill.key}
                     className={`skill-row removable-component component-removal-leaf${rollPlan.canRoll ? ' skill-row--rollable' : ''}`}
                     data-component-hidden={isHidden(`skill:${skill.key}`) ? '' : undefined}
-                    title={`${skillLabel}: ${label(`attribute:${ability.key}`, ability.short)} ${signed(result.ability)} + treinamento ${trainingLabel} + bônus manual ${signed(result.manual)} + bônus externo ${signed(result.external)} + maestria ${signed(result.mastery)}`}
+                    title={
+                      hideAttrMod
+                        ? `${skillLabel}: treinamento ${trainingLabel} + bônus manual ${signed(result.manual)} + bônus externo ${signed(result.external)} + maestria ${signed(result.mastery)}`
+                        : `${skillLabel}: ${label(`attribute:${ability.key}`, ability.short)} ${signed(result.ability)} + treinamento ${trainingLabel} + bônus manual ${signed(result.manual)} + bônus externo ${signed(result.external)} + maestria ${signed(result.mastery)}`
+                    }
                   >
                     <div
                       className="skill-training-dots"

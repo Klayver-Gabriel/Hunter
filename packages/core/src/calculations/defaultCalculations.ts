@@ -1,7 +1,8 @@
 import { ARMOR_SLOTS, ARMOR_TYPES, SKILLS, type AbilityKey } from '../character/catalog.js';
 import type { Armor, Buff, Character, Weapon } from '../character/character.js';
 import { allSkills } from '../character/skillTemplates.js';
-import { mod, proficiencyBonus } from './formulaEvaluator.js';
+import { effectiveAttributeModifier } from './calculations.js';
+import { proficiencyBonus } from './formulaEvaluator.js';
 import { legacyHpBreakdown } from './legacyHpCalculator.js';
 import { masteryEffects } from './masteryCalculator.js';
 
@@ -33,7 +34,8 @@ export function defaultBreakdown(
   formula: FormulaEvaluatorFn,
   weapon: Weapon | null = equippedWeaponData(c)
 ): BreakdownResult {
-  const ability = (key: string): number => mod(resolve(`attribute:${key}`));
+  const ability = (key: string): number =>
+    effectiveAttributeModifier(resolve(`attribute:${key}`), c.calculations?.attributeModifier);
   const proficiency = (): number => resolve('indicator:proficiency') ?? 0;
   const [kind, key = ''] = id.split(':');
 

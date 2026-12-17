@@ -2,6 +2,72 @@ import { ATTRS, type Character } from '../character/character.js';
 import type { AbilityKey } from '../character/catalog.js';
 import { calculationTargets } from './calculationTargets.js';
 import { isRollableTarget, validateRollConfig, type RollConfig } from './diceExpression.js';
+import { evaluate, formulaReferences } from './formulaEvaluator.js';
+
+export type AttributeModifierMode = 'dnd5e' | 'none' | 'direct' | 'formula';
+
+export interface AttributeModifierConfig {
+  mode: AttributeModifierMode;
+  formula?: string;
+}
+
+export const DEFAULT_ATTRIBUTE_MODIFIER: Readonly<AttributeModifierConfig> = Object.freeze({ mode: 'dnd5e' });
+
+export function normalizeAttributeModifier(raw: unknown): AttributeModifierConfig {
+  if (raw == null) return { mode: 'dnd5e' };
+  if (!isObj(raw)) throw new Error('Configuração de modificador de atributo inválida.');
+  const mode = raw.mode;
+  if (mode !== 'dnd5e' && mode !== 'none' && mode !== 'direct' && mode !== 'formula') {
+    throw new Error('Modo de modificador de atributo inválido.');
+  }
+  if (mode === 'formula') {
+    if (typeof raw.formula !== 'string' || !raw.formula.trim() || raw.formula.trim().length > 500) {
+      throw new Error('Informe uma fórmula válida para o modificador de atributo.');
+    }
+    const formula = raw.formula.trim();
+    const refs = formulaReferences(formula);
+    const invalidRef = refs.find(ref => ref !== 'VALOR');
+    if (invalidRef) {
+      throw new Error(`A fórmula do modificador aceita apenas a variável VALOR (encontrado: ${invalidRef}).`);
+    }
+    const sample = evaluate(formula, { VALOR: 10 });
+    if (!Number.isFinite(sample)) {
+      throw new Error('A fórmula do modificador não produziu um número válido.');
+    }
+    return { mode: 'formula', formula };
+  }
+  return { mode };
+}
+
+export function computeAttributeModifier(
+  score: unknown,
+  config?: AttributeModifierConfig
+): number | null {
+  const mode = config?.mode ?? 'dnd5e';
+  if (mode === 'none') return null;
+  const n = Number(score);
+  if (!Number.isFinite(n)) return null;
+  if (mode === 'direct') return n;
+  if (mode === 'formula') {
+    const formula = config?.formula?.trim();
+    if (!formula) return null;
+    try {
+      const value = evaluate(formula, { VALOR: n });
+      return Number.isFinite(value) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+  return Math.floor((n - 10) / 2);
+}
+
+export function effectiveAttributeModifier(
+  score: unknown,
+  config?: AttributeModifierConfig
+): number {
+  const value = computeAttributeModifier(score, config);
+  return value === null ? 0 : value;
+}
 
 export type CalculationMode = 'default' | 'manual' | 'formula' | 'progression';
 export type ProgressionPolicy = 'current' | 'recorded';
@@ -50,6 +116,7 @@ export interface CalculationsConfig {
   characteristics: CustomCharacteristic[];
   spellcasting: SpellcastingConfig;
   rolls?: Record<string, RollConfig>;
+  attributeModifier?: AttributeModifierConfig;
 }
 
 export type TemporalEventKind = 'turn' | 'round' | 'rest';
@@ -80,7 +147,8 @@ export const createCalculations = (): CalculationsConfig => ({
   rules: {},
   characteristics: [],
   spellcasting: { ability: 'int', formula: DEFAULT_DT, bonus: 0 },
-  rolls: {}
+  rolls: {},
+  attributeModifier: { mode: 'dnd5e' }
 });
 
 export const createTemporal = (): TemporalConfig => ({ turn: 0, round: 0, rest: 0, effects: [] });
@@ -174,6 +242,9 @@ export function validateCalculations(c: Character): Character {
       }
       config.rolls[id] = validateRollConfig(roll);
     }
+  }
+  if (config.attributeModifier !== undefined) {
+    config.attributeModifier = normalizeAttributeModifier(config.attributeModifier);
   }
   const casting = config.spellcasting;
   if (!isObj(casting) || !ATTRS.includes(casting.ability as AbilityKey) || !expression(casting.formula) || !finite(casting.bonus) || (casting.base != null && !finite(casting.base))) {

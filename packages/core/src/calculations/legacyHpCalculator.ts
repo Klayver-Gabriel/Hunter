@@ -1,4 +1,5 @@
 import type { Character } from '../character/character.js';
+import { effectiveAttributeModifier } from './calculations.js';
 import * as F from './formulaEvaluator.js';
 
 export interface LegacyHpBreakdown {
@@ -24,7 +25,7 @@ export function legacyHpBreakdown(
   const lvl = Math.max(1, Math.min(20, Number(character.info.level) || 1));
   const die = hitDieSides(character);
   const vitality = character.dnd.vitality;
-  const con = F.mod(constitution);
+  const con = effectiveAttributeModifier(constitution, character.calculations?.attributeModifier);
   const firstFormula = vitality.firstLevelFormula || `${die} + CON`;
   const laterFormula = vitality.laterLevelFormula || `${Math.floor(die / 2) + 1} + CON`;
   const variables = { CON: con, CON_MOD: con, LEVEL: lvl, NIVEL: lvl };

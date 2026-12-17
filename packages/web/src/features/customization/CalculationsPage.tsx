@@ -4,9 +4,11 @@ import {
   activeSkills,
   displayName,
   resolveTargetRollPlan,
+  type AttributeModifierConfig,
   type RollConfig
 } from '@cheets/core';
 import { useApp } from '../../context/AppContext.js';
+import { AttributeModifierEditor } from './AttributeModifierEditor.js';
 import { RollConfigEditor } from './RollConfigEditor.js';
 
 export const CalculationsPage: React.FC = () => {
@@ -21,11 +23,30 @@ export const CalculationsPage: React.FC = () => {
     rollTarget
   } = useApp();
   const [error, setError] = useState('');
+  const [attrModError, setAttrModError] = useState('');
+  const [attrModFeedback, setAttrModFeedback] = useState('');
   const [rollError, setRollError] = useState('');
   const [rollFeedback, setRollFeedback] = useState('');
   const c = doc.character;
   const appearance = doc.sheetAppearance;
   const label = (id: string, fallback: string) => displayName(c, appearance, id, fallback);
+
+  const savedAttrMod: AttributeModifierConfig = c.calculations.attributeModifier || { mode: 'dnd5e' };
+  const [draftAttrMod, setDraftAttrMod] = useState<AttributeModifierConfig>(savedAttrMod);
+  const [attrModDirty, setAttrModDirty] = useState(false);
+  const effectiveAttrMod = attrModDirty ? draftAttrMod : savedAttrMod;
+
+  const handleSaveAttrMod = () => {
+    try {
+      store.dispatch('setAttributeModifier', { attributeModifier: effectiveAttrMod });
+      setAttrModDirty(false);
+      setAttrModError('');
+      setAttrModFeedback('Regra de modificador de atributos salva.');
+    } catch (err) {
+      setAttrModError(err instanceof Error ? err.message : 'Regra de modificador inválida.');
+      setAttrModFeedback('');
+    }
+  };
 
   const rollTargets = useMemo(() => {
     const attrTargets = ABILITIES.map(a => ({
@@ -165,6 +186,42 @@ export const CalculationsPage: React.FC = () => {
         >
           Gerenciar nomes e componentes ocultos
         </button>
+      </section>
+
+      <section className="panel codex-section" id="attr-modifier-config" aria-label="Modificador de atributos">
+        <div className="panel__header">
+          <h2 className="panel__title">Modificador de atributos</h2>
+          <button
+            type="button"
+            className="btn btn--primary btn--sm"
+            id="btn-save-attr-mod"
+            disabled={readOnly}
+            onClick={handleSaveAttrMod}
+          >
+            Salvar modificador
+          </button>
+        </div>
+        <p>
+          Defina como cada pontuação de atributo gera modificador nos testes — ou desative o
+          modificador para sistemas baseados em quantidade de dados (como Ordem Paranormal), ocultando
+          o valor de modificador nos blocos de atributo.
+        </p>
+        <AttributeModifierEditor
+          value={effectiveAttrMod}
+          onChange={next => {
+            setDraftAttrMod(next);
+            setAttrModDirty(true);
+            setAttrModError('');
+            setAttrModFeedback('');
+          }}
+          disabled={readOnly}
+        />
+        <p className="rule-errors" role="alert" hidden={!attrModError}>
+          {attrModError}
+        </p>
+        <p className="share-dialog-status" role="status" hidden={!attrModFeedback}>
+          {attrModFeedback}
+        </p>
       </section>
 
       <section className="panel codex-section dice-config-panel" id="dice-roll-config" aria-label="Configuração de rolagens">

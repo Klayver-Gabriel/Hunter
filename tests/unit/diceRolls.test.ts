@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import {
+  calculateCharacter,
+  computeAttributeModifier,
   createDefault,
   createDefaultSystems,
   createStore,
   DICE_LIMITS,
   executeTargetRoll,
   migrateDocument,
+  normalizeAttributeModifier,
   parseDiceExpression,
   resolveTargetRollPlan,
+  saveBreakdown,
+  skillBreakdown,
   validateAutoDiceRule,
   validateDiceExpression,
   validateSystemProfile
@@ -282,4 +287,178 @@ test('SheetsService.broadcastRoll exige acesso à ficha, valida dados e transmit
   assert.equal(published.length, 1);
   assert.equal(published[0]!.sheetId, 'sheet-1');
   assert.equal(published[0]!.payload.total, 23);
+});
+
+test('modificador de atributos configurável: dnd5e, none (oculto), direct e fórmula personalizada', () => {
+  // Modo padrão D&D
+  assert.equal(computeAttributeModifier(10, { mode: 'dnd5e' }), 0);
+  assert.equal(computeAttributeModifier(14, { mode: 'dnd5e' }), 2);
+  assert.equal(computeAttributeModifier(8, { mode: 'dnd5e' }), -1);
+
+  // Modo none: não gera modificador (retorna null para ocultar até o +0)
+  assert.equal(computeAttributeModifier(10, { mode: 'none' }), null);
+  assert.equal(computeAttributeModifier(3, { mode: 'none' }), null);
+
+  // Modo direto
+  assert.equal(computeAttributeModifier(3, { mode: 'direct' }), 3);
+  assert.equal(computeAttributeModifier(0, { mode: 'direct' }), 0);
+
+  // Modo fórmula personalizada com VALOR
+  assert.equal(computeAttributeModifier(7, { mode: 'formula', formula: 'floor(VALOR / 2)' }), 3);
+  assert.equal(computeAttributeModifier(12, { mode: 'formula', formula: 'VALOR - 10' }), 2);
+
+  // Rejeita variáveis desconhecidas ou fórmulas inválidas
+  assert.throws(() => normalizeAttributeModifier({ mode: 'formula', formula: 'NIVEL + 1' }));
+  assert.throws(() => normalizeAttributeModifier({ mode: 'formula', formula: '' }));
+
+  // Efeito na ficha inteira via store
+  const store = createStore(createDefault());
+  store.dispatch('setAttribute', { key: 'for', value: 3 });
+  store.dispatch('setAttributeModifier', { attributeModifier: { mode: 'none' } });
+  const athletics = store.getState().skillTables.templates.dnd5e!.find(s => s.key === 'athletics')!;
+  assert.equal(skillBreakdown(store.getState(), athletics).ability, 0);
+  assert.equal(saveBreakdown(store.getState(), 'for').ability, 0);
+
+  store.dispatch('setAttributeModifier', { attributeModifier: { mode: 'direct' } });
+  assert.equal(skillBreakdown(store.getState(), athletics).ability, 3);
+  assert.equal(saveBreakdown(store.getState(), 'for').ability, 3);
+
+  store.dispatch('setAttributeModifier', { attributeModifier: { mode: 'formula', formula: 'VALOR * 2' } });
+  assert.equal(skillBreakdown(store.getState(), athletics).ability, 6);
+  const calc = calculateCharacter(store.getState());
+  assert.equal(calc.values['skill:athletics'], 6);
+});
+
+test('simulação de Ordem Paranormal: sem modificador de atributo, pool Nd20 (maior) e atributo <= 0 (2d20+ menor)', () => {
+  const store = createStore(createDefault());
+  store.dispatch('setAttributeModifier', { attributeModifier: { mode: 'none' } });
+  const skills = structuredClone(store.getState().skillTables.templates.dnd5e!);
+  const athletics = skills.find(s => s.key === 'athletics')!;
+  athletics.trainingSteps = [
+    { id: 'destreinado', name: 'Destreinado', bonus: 0 },
+    { id: 'treinado', name: 'Treinado', bonus: 5 },
+    { id: 'veterano', name: 'Veterano', bonus: 10 },
+    { id: 'expert', name: 'Expert', bonus: 15 }
+  ];
+  store.dispatch('saveSkillTemplate', { id: 'dnd5e', skills });
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 'treinado' }); // +5
+
+  store.dispatch('setRollConfig', {
+    target: 'skill:athletics',
+    roll: {
+      enabled: true,
+      expression: '',
+      includeTargetModifier: true,
+      selection: 'keep_highest',
+      autoRules: [
+        {
+          id: 'ordem_pool',
+          enabled: true,
+          source: 'attribute_score',
+          operator: 'direct',
+          parameter: 0,
+          sides: 20,
+          sign: 1,
+          minDice: 0,
+          maxDice: 10
+        }
+      ],
+      zeroRule: {
+        enabled: true,
+        count: 2,
+        sides: 20,
+        selection: 'keep_lowest',
+        extraPerNegative: true
+      }
+    }
+  });
+
+  // Atributo 3 → rola 3d20, pega o maior e soma +5 do treinamento (sem modificador de atributo)
+  store.dispatch('setAttribute', { key: 'for', value: 3 });
+  const plan3 = resolveTargetRollPlan(store.getState(), 'skill:athletics', 'Atletismo');
+  assert.equal(plan3.canRoll, true);
+  assert.equal(plan3.selection, 'keep_highest');
+  assert.equal(plan3.zeroRuleApplied, false);
+  assert.equal(plan3.modifier, 5);
+  assert.equal(plan3.formula, '3d20 (maior) + 5');
+
+  const rolls3 = [4, 17, 11];
+  let idx3 = 0;
+  const res3 = executeTargetRoll(store.getState(), 'skill:athletics', 'Atletismo', () => rolls3[idx3++]!);
+  assert.equal(res3.dice.length, 3);
+  assert.deepEqual(
+    res3.dice.map(d => d.kept),
+    [false, true, false]
+  );
+  assert.equal(res3.diceSubtotal, 17);
+  assert.equal(res3.total, 22);
+
+  // Atributo 0 → regra de zero: rola 2d20, pega o pior (menor) e soma +5 do treinamento
+  store.dispatch('setAttribute', { key: 'for', value: 0 });
+  const plan0 = resolveTargetRollPlan(store.getState(), 'skill:athletics', 'Atletismo');
+  assert.equal(plan0.canRoll, true);
+  assert.equal(plan0.selection, 'keep_lowest');
+  assert.equal(plan0.zeroRuleApplied, true);
+  assert.equal(plan0.formula, '2d20 (menor) + 5');
+
+  const rolls0 = [18, 6];
+  let idx0 = 0;
+  const res0 = executeTargetRoll(store.getState(), 'skill:athletics', 'Atletismo', () => rolls0[idx0++]!);
+  assert.equal(res0.dice.length, 2);
+  assert.deepEqual(
+    res0.dice.map(d => d.kept),
+    [false, true]
+  );
+  assert.equal(res0.diceSubtotal, 6);
+  assert.equal(res0.total, 11);
+
+  // Atributo -1 com extraPerNegative → rola 3d20 e pega o pior
+  store.dispatch('setAttribute', { key: 'for', value: -1 });
+  const planNeg = resolveTargetRollPlan(store.getState(), 'skill:athletics', 'Atletismo');
+  assert.equal(planNeg.formula, '3d20 (menor) + 5');
+  const rollsNeg = [15, 3, 19];
+  let idxNeg = 0;
+  const resNeg = executeTargetRoll(store.getState(), 'skill:athletics', 'Atletismo', () => rollsNeg[idxNeg++]!);
+  assert.equal(resNeg.diceSubtotal, 3);
+  assert.equal(resNeg.total, 8);
+});
+
+test('pool keep_highest preserva dados extras do estágio sem descartá-los e mantém compatibilidade de migração', () => {
+  const store = createStore(createDefault());
+  const skills = structuredClone(store.getState().skillTables.templates.dnd5e!);
+  const athletics = skills.find(s => s.key === 'athletics')!;
+  athletics.trainingSteps = [{ id: 'guided', name: 'Guiado', bonus: 2, rollExpression: '1d4' }];
+  store.dispatch('saveSkillTemplate', { id: 'dnd5e', skills });
+  store.dispatch('setAttribute', { key: 'for', value: 10 }); // mod 0
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 'guided' });
+  store.dispatch('setRollConfig', {
+    target: 'skill:athletics',
+    roll: {
+      enabled: true,
+      expression: '2d20',
+      includeTargetModifier: true,
+      selection: 'keep_highest',
+      autoRules: []
+    }
+  });
+
+  // 2d20 (7, 16 → mantém 16) + 1d4 do estágio (3 → mantido) + 2 bônus = 21
+  const vals = [7, 16, 3];
+  let i = 0;
+  const res = executeTargetRoll(store.getState(), 'skill:athletics', 'Atletismo', () => vals[i++]!);
+  assert.deepEqual(
+    res.dice.map(d => ({ value: d.value, kept: d.kept })),
+    [
+      { value: 7, kept: false },
+      { value: 16, kept: true },
+      { value: 3, kept: true }
+    ]
+  );
+  assert.equal(res.total, 21);
+
+  // Migração legada sem attributeModifier assume padrão dnd5e
+  const legacy = createDefault() as unknown as Record<string, unknown>;
+  delete (legacy.calculations as Record<string, unknown>).attributeModifier;
+  const migrated = migrateDocument(legacy);
+  assert.deepEqual(migrated.character.calculations.attributeModifier, { mode: 'dnd5e' });
 });

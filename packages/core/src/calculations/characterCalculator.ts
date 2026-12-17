@@ -1,7 +1,13 @@
 import { ATTRS, type Character } from '../character/character.js';
 import type { AbilityKey } from '../character/catalog.js';
-import { createCalculations, referenceFor, targetIds, type ProgressionHistory } from './calculations.js';
-import { evaluate, formulaReferences, mod } from './formulaEvaluator.js';
+import {
+  createCalculations,
+  effectiveAttributeModifier,
+  referenceFor,
+  targetIds,
+  type ProgressionHistory
+} from './calculations.js';
+import { evaluate, formulaReferences } from './formulaEvaluator.js';
 import { defaultBreakdown, type BreakdownResult } from './defaultCalculations.js';
 import { currentResourceId, limitResourceCurrent } from './calculationTargets.js';
 
@@ -98,9 +104,16 @@ export function calculateCharacter(
       if (Object.hasOwn(variables, name)) continue;
       if (name === 'PROFICIENCIA') variables[name] = resolve('indicator:proficiency') ?? NaN;
       else if (name === 'VALOR_PADRAO' && target) variables[name] = standard(target).total ?? NaN;
-      else if (name === 'MOD_CONJURACAO') variables[name] = mod(resolve(`attribute:${config.spellcasting.ability}`));
-      else if (name.startsWith('MOD_') && ATTRS.includes(name.slice(4).toLowerCase() as AbilityKey)) {
-        variables[name] = mod(resolve(`attribute:${name.slice(4).toLowerCase()}`));
+      else if (name === 'MOD_CONJURACAO') {
+        variables[name] = effectiveAttributeModifier(
+          resolve(`attribute:${config.spellcasting.ability}`),
+          config.attributeModifier
+        );
+      } else if (name.startsWith('MOD_') && ATTRS.includes(name.slice(4).toLowerCase() as AbilityKey)) {
+        variables[name] = effectiveAttributeModifier(
+          resolve(`attribute:${name.slice(4).toLowerCase()}`),
+          config.attributeModifier
+        );
       } else if (refs.has(name)) {
         variables[name] = resolve(refs.get(name)!) ?? NaN;
       } else {

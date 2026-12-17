@@ -243,6 +243,7 @@ export function migrateCharacter(rawInput: unknown, options: AssertCalculationsO
     }
   }
   migrated.calculations.rolls ??= {};
+  migrated.calculations.attributeModifier ??= { mode: 'dnd5e' };
   validateCalculations(migrated);
   for (const [id, rule] of Object.entries(migrated.calculations.rules)) {
     if (rule.mode === 'progression' && rule.policy === 'recorded' && !rule.history) {

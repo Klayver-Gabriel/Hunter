@@ -1,5 +1,12 @@
 import React from 'react';
-import { ATTRS, ATTR_LABELS, displayName, mod, modStr, resolveTargetRollPlan } from '@cheets/core';
+import {
+  ATTRS,
+  ATTR_LABELS,
+  computeAttributeModifier,
+  displayName,
+  resolveTargetRollPlan,
+  signed
+} from '@cheets/core';
 import { useApp } from '../../context/AppContext.js';
 import { CalculableLabel, ComponentRemoveButton } from '../../components/common/CalculableLabel.js';
 import { ThemeSectionIcon } from '../../components/common/ThemeSectionIcon.js';
@@ -32,7 +39,8 @@ export const AttributesPanel: React.FC<{ layoutAttrs?: Record<string, string | u
           const score = calculated.values[`attribute:${key}`];
           const rule = c.calculations.rules[`attribute:${key}`];
           const label = displayName(c, appearance, `attribute:${key}`, ATTR_LABELS[key]);
-          const modVal = mod(score ?? 10);
+          const hideModifier = c.calculations.attributeModifier?.mode === 'none';
+          const modVal = hideModifier ? null : computeAttributeModifier(score, c.calculations.attributeModifier);
           const tileHidden = Boolean(appearance.components[`attribute:${key}`]?.hidden);
           const isAuto = Boolean(rule && !['manual', 'default'].includes(rule.mode));
           const rollPlan = resolveTargetRollPlan(c, `attribute:${key}`, label);
@@ -59,9 +67,11 @@ export const AttributesPanel: React.FC<{ layoutAttrs?: Record<string, string | u
                   store.dispatch('setAttribute', { key, value: Number(e.target.value) - bonus });
                 }}
               />
-              <span className="attr-tile__mod" data-neg={modVal < 0}>
-                {score == null ? 'Erro' : modStr(score)}
-              </span>
+              {!hideModifier && (
+                <span className="attr-tile__mod" data-neg={modVal != null && modVal < 0}>
+                  {score == null || modVal == null ? 'Erro' : signed(modVal)}
+                </span>
+              )}
               {rollPlan.canRoll && (
                 <button
                   type="button"

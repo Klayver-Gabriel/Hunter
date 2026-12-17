@@ -438,15 +438,16 @@ export const DiceRollTray: React.FC = () => {
       <div className="dice-tray__table" ref={tableRef} aria-hidden="true">
         <span className="dice-tray__felt-ring" />
         {displayedDice.map((die, idx) => {
-          const isMax = die.value === die.sides;
-          const isMin = die.value === 1;
+          const isDropped = die.kept === false;
+          const isMax = !isDropped && die.value === die.sides;
+          const isMin = !isDropped && die.value === 1;
           return (
             <span
               key={`${activeRoll.rollId}-${idx}`}
               ref={el => {
                 tokenRefs.current[idx] = el;
               }}
-              className={`dice-token dice-token--physics${isMax ? ' is-crit' : ''}${isMin ? ' is-fumble' : ''}${die.sign < 0 ? ' is-negative' : ''}`}
+              className={`dice-token dice-token--physics${isMax ? ' is-crit' : ''}${isMin ? ' is-fumble' : ''}${die.sign < 0 ? ' is-negative' : ''}${isDropped ? ' is-dropped' : ''}`}
             >
               <span
                 className="dice-token__shadow"
@@ -489,7 +490,10 @@ export const DiceRollTray: React.FC = () => {
             <span className="dice-tray__dice-list">
               Dados:{' '}
               {activeRoll.dice
-                .map(d => `${d.sign < 0 ? '-' : ''}[d${d.sides}: ${d.value}]`)
+                .map(
+                  d =>
+                    `${d.sign < 0 ? '-' : ''}[d${d.sides}: ${d.value}${d.kept === false ? ' descartado' : ''}]`
+                )
                 .join(' ')}
             </span>
             {activeRoll.modifier !== 0 && (

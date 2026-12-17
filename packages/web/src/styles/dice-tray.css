@@ -163,6 +163,108 @@
   font-family: var(--font-mono);
 }
 
+/* Zero-attribute rule box inside RollConfigEditor */
+.roll-zero-rule {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px dashed color-mix(in srgb, var(--accent-cyan) 42%, var(--iron-line));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent-cyan) 6%, var(--iron-panel));
+}
+
+.roll-zero-rule__controls {
+  display: grid;
+  gap: var(--sp-2);
+  padding-top: var(--sp-1);
+}
+
+/* Attribute Modifier Editor (shared between CalculationsPage & SystemBuilderDialog) */
+.attr-mod-editor {
+  display: grid;
+  gap: var(--sp-3);
+  margin: var(--sp-3) 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid color-mix(in srgb, var(--guild-gold) 36%, var(--iron-line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--iron-panel-lt) 65%, var(--iron-panel));
+}
+
+.attr-mod-editor legend {
+  padding: 0 6px;
+  color: var(--guild-gold-br);
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 600;
+}
+
+.attr-mod-editor__modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: var(--sp-2);
+}
+
+.attr-mod-mode-card {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid var(--iron-line);
+  border-radius: var(--radius-sm);
+  background: var(--iron-panel);
+  color: var(--parchment);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast), transform var(--dur-instant);
+}
+
+.attr-mod-mode-card:hover {
+  border-color: var(--iron-line-lt);
+  transform: translateY(-1px);
+}
+
+.attr-mod-mode-card.is-selected {
+  border-color: var(--guild-gold);
+  background: color-mix(in srgb, var(--guild-gold) 14%, var(--iron-panel));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--guild-gold) 36%, transparent);
+}
+
+.attr-mod-mode-card strong {
+  font-size: 0.84rem;
+  color: var(--parchment);
+}
+
+.attr-mod-mode-card small {
+  font-size: 0.72rem;
+  color: var(--parchment-dim);
+  line-height: 1.35;
+}
+
+.attr-mod-editor__formula {
+  display: grid;
+  gap: 6px;
+}
+
+.attr-mod-editor__formula label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--parchment-dim);
+}
+
+.attr-mod-editor__preview {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--void-deep);
+  border: 1px solid var(--iron-line);
+  font-size: 0.76rem;
+  color: var(--parchment-dim);
+}
+
+.attr-mod-editor__preview code {
+  color: var(--accent-cyan);
+  font-family: var(--font-mono);
+}
+
 /* CalculationsPage dedicated Dice Config card */
 .dice-config-panel {
   margin-top: var(--sp-4);
@@ -432,6 +534,21 @@
 .dice-token.is-negative .dice-token__body {
   stroke: #df8d72;
   stroke-dasharray: 4 2;
+}
+
+.dice-token.is-dropped {
+  opacity: 0.42;
+  filter: grayscale(0.75);
+}
+
+.dice-token.is-dropped .dice-token__body {
+  stroke: #6f7c8a;
+  stroke-dasharray: 3 3;
+}
+
+.dice-token.is-dropped .dice-token__value {
+  text-decoration: line-through;
+  color: #a9b4c2;
 }
 
 .dice-token__value {

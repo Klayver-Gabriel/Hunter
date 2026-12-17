@@ -1,9 +1,9 @@
 import { ABILITIES, type AbilityKey } from '../character/catalog.js';
 import { ATTRS, uid, type Character } from '../character/character.js';
 import { activeSkills, allSkills, resolveSkillTrainingStep } from '../character/skillTemplates.js';
+import { computeAttributeModifier, effectiveAttributeModifier } from './calculations.js';
 import { calculateCharacter, characterLevel } from './characterCalculator.js';
 import { signed } from './common.js';
-import { mod } from './formulaEvaluator.js';
 import { saveBreakdown, skillBreakdown } from './skillCalculator.js';
 import {
   DICE_LIMITS,
@@ -11,6 +11,7 @@ import {
   isRollableTarget,
   parseDiceExpression,
   type AutoDiceRule,
+  type DicePoolSelection,
   type DiceTerm
 } from './diceExpression.js';
 
@@ -18,6 +19,7 @@ export interface DieRollOutcome {
   sides: number;
   value: number;
   sign: 1 | -1;
+  kept?: boolean;
   sourceLabel?: string;
 }
 
@@ -27,6 +29,8 @@ export interface RollEvaluationPlan {
   canRoll: boolean;
   formula: string;
   terms: DiceTerm[];
+  selection: DicePoolSelection;
+  zeroRuleApplied?: boolean;
   modifier: number;
   modifierLabel: string;
   autoSummaries: string[];
@@ -40,6 +44,8 @@ export interface RollExecutionResult {
   targetLabel: string;
   characterName: string;
   formula: string;
+  selection: DicePoolSelection;
+  zeroRuleApplied?: boolean;
   dice: DieRollOutcome[];
   diceSubtotal: number;
   constantSubtotal: number;
@@ -90,7 +96,7 @@ export function evaluateAutoDiceQuantity(
   c: Character,
   targetId: string,
   rule: AutoDiceRule
-): { count: number; rawValue: number; summary: string } {
+): { count: number; rawValue: number; computed: number; summary: string } {
   const calc = calculateCharacter(c);
   const attrKey = rule.attributeKey || defaultAbilityForTarget(c, targetId);
   const attrLabel = ABILITIES.find(a => a.key === attrKey)?.label || attrKey.toUpperCase();
@@ -104,7 +110,10 @@ export function evaluateAutoDiceQuantity(
       sourceDescription = `${attrLabel} (${sourceValue})`;
       break;
     case 'attribute_mod':
-      sourceValue = mod(Number(calc.values[`attribute:${attrKey}`] ?? c.attributes[attrKey] ?? 10));
+      sourceValue = effectiveAttributeModifier(
+        Number(calc.values[`attribute:${attrKey}`] ?? c.attributes[attrKey] ?? 10),
+        c.calculations?.attributeModifier
+      );
       sourceDescription = `Mod. ${attrLabel} (${signed(sourceValue)})`;
       break;
     case 'skill_stage_index': {
@@ -153,7 +162,13 @@ export function evaluateAutoDiceQuantity(
   const count = Math.max(rule.minDice, Math.min(rule.maxDice, floored));
   const prefix = rule.sign === -1 ? '-' : '+';
   const summary = `${sourceDescription} → ${count > 0 ? `${prefix}${count}d${rule.sides}` : '0 dados'} (lim. ${rule.minDice}..${rule.maxDice})`;
-  return { count, rawValue: sourceValue, summary };
+  return { count, rawValue: sourceValue, computed: floored, summary };
+}
+
+function selectionSummaryLabel(selection: DicePoolSelection): string {
+  if (selection === 'keep_highest') return 'pegar o maior';
+  if (selection === 'keep_lowest') return 'pegar o menor';
+  return 'somar todos';
 }
 
 export function resolveTargetRollPlan(
@@ -168,6 +183,7 @@ export function resolveTargetRollPlan(
       canRoll: false,
       formula: '',
       terms: [],
+      selection: 'sum',
       modifier: 0,
       modifierLabel: '',
       autoSummaries: [],
@@ -180,6 +196,8 @@ export function resolveTargetRollPlan(
   const terms: DiceTerm[] = [];
   const autoSummaries: string[] = [];
   let stageExpression = '';
+  let activeSelection: DicePoolSelection = config?.selection ?? 'sum';
+  let zeroRuleApplied = false;
 
   let modifier = 0;
   let modifierLabel = '';
@@ -187,8 +205,9 @@ export function resolveTargetRollPlan(
   if (targetId.startsWith('attribute:')) {
     const key = targetId.slice(10) as AbilityKey;
     const score = calc.values[targetId] ?? c.attributes[key] ?? 10;
-    modifier = mod(score);
-    modifierLabel = `Modificador de ${targetLabel}`;
+    const computedMod = computeAttributeModifier(score, c.calculations?.attributeModifier);
+    modifier = computedMod ?? 0;
+    modifierLabel = computedMod === null ? 'Sem modificador de atributo' : `Modificador de ${targetLabel}`;
   } else if (targetId.startsWith('save:')) {
     const key = targetId.slice(5) as AbilityKey;
     modifier = saveBreakdown(c, key).total ?? 0;
@@ -211,11 +230,17 @@ export function resolveTargetRollPlan(
       if (config.expression.trim()) {
         terms.push(...parseDiceExpression(config.expression, 'Base'));
       }
+      let enabledAutoCount = 0;
+      let autoPositiveDice = 0;
+      let minAutoComputed = 0;
       for (const rule of config.autoRules || []) {
         if (!rule.enabled) continue;
+        enabledAutoCount += 1;
         const evaluated = evaluateAutoDiceQuantity(c, targetId, rule);
         autoSummaries.push(evaluated.summary);
+        if (evaluated.computed < minAutoComputed) minAutoComputed = evaluated.computed;
         if (evaluated.count > 0) {
+          if (rule.sign !== -1) autoPositiveDice += evaluated.count;
           terms.push({
             kind: 'dice',
             sign: rule.sign === -1 ? -1 : 1,
@@ -224,6 +249,21 @@ export function resolveTargetRollPlan(
             sourceLabel: 'Automático'
           });
         }
+      }
+      if (enabledAutoCount > 0 && autoPositiveDice === 0 && config.zeroRule?.enabled) {
+        const zr = config.zeroRule;
+        const extra = zr.extraPerNegative && minAutoComputed < 0 ? Math.abs(minAutoComputed) : 0;
+        const fallbackCount = Math.min(DICE_LIMITS.maxDicePerTerm, Math.max(1, zr.count + extra));
+        terms.push({
+          kind: 'dice',
+          sign: 1,
+          count: fallbackCount,
+          sides: zr.sides,
+          sourceLabel: 'Regra de zero'
+        });
+        activeSelection = zr.selection;
+        zeroRuleApplied = true;
+        autoSummaries.push(`Regra ≤ 0 → ${fallbackCount}d${zr.sides} (${selectionSummaryLabel(zr.selection)})`);
       }
     }
 
@@ -239,6 +279,8 @@ export function resolveTargetRollPlan(
         canRoll: false,
         formula: '',
         terms: [],
+        selection: activeSelection,
+        zeroRuleApplied,
         modifier: 0,
         modifierLabel,
         autoSummaries,
@@ -252,7 +294,7 @@ export function resolveTargetRollPlan(
     const includeModifier = config ? config.includeTargetModifier !== false : true;
     const appliedModifier = includeModifier ? modifier : 0;
     const canRoll = hasConfiguredRoll && hasDiceOrTerms;
-    const formula = canRoll ? formatDiceTerms(terms, appliedModifier) : '';
+    const formula = canRoll ? formatDiceTerms(terms, appliedModifier, activeSelection) : '';
 
     return {
       targetId,
@@ -260,6 +302,8 @@ export function resolveTargetRollPlan(
       canRoll,
       formula,
       terms,
+      selection: activeSelection,
+      zeroRuleApplied,
       modifier: appliedModifier,
       modifierLabel: includeModifier ? modifierLabel : 'Sem modificador da ficha',
       autoSummaries,
@@ -272,6 +316,8 @@ export function resolveTargetRollPlan(
       canRoll: false,
       formula: '',
       terms: [],
+      selection: activeSelection,
+      zeroRuleApplied,
       modifier: 0,
       modifierLabel,
       autoSummaries,
@@ -294,7 +340,6 @@ export function executeTargetRoll(
   }
 
   const dice: DieRollOutcome[] = [];
-  let diceSubtotal = 0;
   let constantSubtotal = 0;
 
   for (const term of plan.terms) {
@@ -308,12 +353,46 @@ export function executeTargetRoll(
           sides: term.sides,
           value,
           sign: term.sign,
+          kept: true,
           ...(term.sourceLabel ? { sourceLabel: term.sourceLabel } : {})
         });
-        diceSubtotal += term.sign * value;
       }
     } else {
       constantSubtotal += term.sign * term.value;
+    }
+  }
+
+  if (plan.selection === 'keep_highest' || plan.selection === 'keep_lowest') {
+    let candidateIndices = dice
+      .map((d, idx) => (d.sign === 1 && d.sourceLabel !== 'Estágio' ? idx : -1))
+      .filter(idx => idx >= 0);
+    if (candidateIndices.length === 0) {
+      candidateIndices = dice
+        .map((d, idx) => (d.sign === 1 ? idx : -1))
+        .filter(idx => idx >= 0);
+    }
+    if (candidateIndices.length > 0) {
+      let bestIdx = candidateIndices[0]!;
+      for (const idx of candidateIndices) {
+        const current = dice[idx]!.value;
+        const best = dice[bestIdx]!.value;
+        if (
+          (plan.selection === 'keep_highest' && current > best) ||
+          (plan.selection === 'keep_lowest' && current < best)
+        ) {
+          bestIdx = idx;
+        }
+      }
+      for (const idx of candidateIndices) {
+        dice[idx]!.kept = idx === bestIdx;
+      }
+    }
+  }
+
+  let diceSubtotal = 0;
+  for (const die of dice) {
+    if (die.kept !== false) {
+      diceSubtotal += die.sign * die.value;
     }
   }
 
@@ -328,6 +407,8 @@ export function executeTargetRoll(
     targetLabel,
     characterName: c.info.name?.trim() || 'Personagem',
     formula: plan.formula,
+    selection: plan.selection,
+    ...(plan.zeroRuleApplied ? { zeroRuleApplied: true } : {}),
     dice,
     diceSubtotal,
     constantSubtotal,

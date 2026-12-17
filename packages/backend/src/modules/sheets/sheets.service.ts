@@ -276,7 +276,14 @@ export class SheetsService {
         throw new AppError(400, 'invalid_roll', 'Valor de dado fora dos limites permitidos.');
       }
       const sourceLabel = typeof d.sourceLabel === 'string' ? d.sourceLabel.trim().slice(0, 40) : undefined;
-      dice.push({ sides, value, sign, ...(sourceLabel ? { sourceLabel } : {}) });
+      const kept = typeof d.kept === 'boolean' ? d.kept : undefined;
+      dice.push({
+        sides,
+        value,
+        sign,
+        ...(kept !== undefined ? { kept } : {}),
+        ...(sourceLabel ? { sourceLabel } : {})
+      });
     }
 
     const payload: SheetRollBroadcastPayload = {
