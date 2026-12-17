@@ -102,10 +102,27 @@ export interface RateLimiterPort {
   consume(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult>;
 }
 
+export interface SheetRollBroadcastPayload {
+  rollId: string;
+  sheetId: string;
+  rollerId: string;
+  rollerName: string;
+  characterName: string;
+  targetId: string;
+  targetLabel: string;
+  formula: string;
+  dice: Array<{ sides: number; value: number; sign: 1 | -1; sourceLabel?: string }>;
+  modifier: number;
+  modifierLabel: string;
+  total: number;
+  timestamp: string;
+}
+
 export interface EventBusPort {
   start(): Promise<void>;
   subscribe(userId: string, response: ServerResponse): () => void;
   publishSheet(sheetId: string, revision: number, type?: string): Promise<void>;
+  publishSheetRoll?(sheetId: string, payload: SheetRollBroadcastPayload): Promise<void>;
   publishUser?(userId: string, type: string, id: string, revision?: number): Promise<void>;
   close(): Promise<void>;
 }

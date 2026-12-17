@@ -6,15 +6,18 @@ import {
   displayName,
   findCalculableComponent,
   getCalculableComponents,
+  isRollableTarget,
   previewComponentConfiguration,
   referenceFor,
   type CalculationMode,
   type CalculationRule,
   type ComponentConfigurationPatch,
   type ComponentFieldMeta,
-  type ProgressionPolicy
+  type ProgressionPolicy,
+  type RollConfig
 } from '@cheets/core';
 import { useApp } from '../../context/AppContext.js';
+import { RollConfigEditor } from './RollConfigEditor.js';
 
 export const ComponentEditorDialog: React.FC = () => {
   const { componentEditor, closeComponentEditor, document: doc, store } = useApp();
@@ -36,6 +39,12 @@ export const ComponentEditorDialog: React.FC = () => {
   const [params, setParams] = useState<Record<string, string | boolean>>({});
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selectedVar, setSelectedVar] = useState('VALOR_PADRAO');
+  const [rollConfig, setRollConfig] = useState<RollConfig>({
+    enabled: false,
+    expression: '1d20',
+    includeTargetModifier: true,
+    autoRules: []
+  });
   const [submitError, setSubmitError] = useState('');
 
   const resolvedComponent = useMemo(() => {
@@ -92,6 +101,12 @@ export const ComponentEditorDialog: React.FC = () => {
       nextParams[f.key] = f.type === 'checkbox' ? Boolean(raw) : raw == null ? '' : String(raw);
     }
     setParams(nextParams);
+    const existingRoll = working.character.calculations.rolls?.[component.id];
+    setRollConfig(
+      existingRoll
+        ? structuredClone(existingRoll)
+        : { enabled: false, expression: '1d20', includeTargetModifier: true, autoRules: [] }
+    );
     setAdvancedOpen(rule.mode === 'progression');
     setSubmitError('');
     focusedFormulaRef.current = 'formula';
@@ -172,7 +187,10 @@ export const ComponentEditorDialog: React.FC = () => {
             f.key,
             f.type === 'checkbox' ? Boolean(params[f.key]) : String(params[f.key] ?? '')
           ])
-        )
+        ),
+        ...(isRollableTarget(componentEditor.componentId)
+          ? { roll: rollConfig.enabled ? rollConfig : null }
+          : {})
       };
 
       const { result } = previewComponentConfiguration(doc, patch);
@@ -210,6 +228,7 @@ export const ComponentEditorDialog: React.FC = () => {
     manualValue,
     formula,
     nonNegative,
+    rollConfig,
     initialFormula,
     gainFormula,
     policy,
@@ -411,6 +430,16 @@ export const ComponentEditorDialog: React.FC = () => {
 
           {(component.kind === 'skill' || component.kind === 'save') && (
             <div className="component-parameters">{component.fields.map(renderParameterField)}</div>
+          )}
+
+          {isRollableTarget(component.id) && (
+            <RollConfigEditor
+              character={doc.character}
+              targetId={component.id}
+              targetLabel={name || component.name}
+              value={rollConfig}
+              onChange={setRollConfig}
+            />
           )}
 
           <details

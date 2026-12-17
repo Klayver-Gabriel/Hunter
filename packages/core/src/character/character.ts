@@ -225,6 +225,7 @@ export function createDefault(): Character {
     skillTables: createSkillTables(),
     calculations: {
       rules: {},
+      rolls: {},
       characteristics: [],
       spellcasting: { ability: 'int', formula: '8 + PROFICIENCIA + MOD_CONJURACAO + BONUS_DT', bonus: 0 }
     },

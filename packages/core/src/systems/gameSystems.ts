@@ -522,6 +522,7 @@ export function legacySystemOverrides(character: Character): {
   const original = character.calculations || standard;
   const calculations: Record<string, unknown> = {};
   if (Object.keys(original.rules || {}).length) calculations.rules = structuredClone(original.rules);
+  if (Object.keys(original.rolls || {}).length) calculations.rolls = structuredClone(original.rolls);
   if ((original.characteristics || []).length) calculations.characteristics = structuredClone(original.characteristics);
   if (JSON.stringify(original.spellcasting) !== JSON.stringify(standard.spellcasting)) {
     calculations.spellcasting = structuredClone(original.spellcasting);

@@ -16,6 +16,7 @@ import {
   createStore,
   createThemeManager,
   emptyDocument,
+  executeTargetRoll,
   getCalculableComponents,
   legacySystemOverrides,
   migrateDocument,
@@ -55,7 +56,8 @@ import {
   type RemoteApiClient,
   type RemoteSessionInfo,
   type SharedSheetListItem,
-  type SheetListItem
+  type SheetListItem,
+  type SheetRollBroadcastEvent
 } from '../infrastructure/remoteApi.js';
 import { applyThemeToDocument } from '../infrastructure/themeRenderer.js';
 
@@ -121,6 +123,22 @@ export interface RecoveryState {
   error: Error;
 }
 
+export interface VirtualTableRoll {
+  rollId: string;
+  sheetId?: string;
+  rollerName: string;
+  isRemote: boolean;
+  characterName: string;
+  targetId: string;
+  targetLabel: string;
+  formula: string;
+  dice: Array<{ sides: number; value: number; sign: 1 | -1; sourceLabel?: string }>;
+  modifier: number;
+  modifierLabel: string;
+  total: number;
+  timestamp: string;
+}
+
 export type SaveIndicatorStatus = AutosaveStatus | RemoteSessionStatus;
 
 export interface AppContextValue {
@@ -151,6 +169,7 @@ export interface AppContextValue {
   currentRemoteEntry: RemoteSheetEntry | null;
   isSheetOwner: boolean;
   shareAccessNote: string;
+  rollFeed: VirtualTableRoll[];
   recovery: RecoveryState | null;
 
   store: SheetStore;
@@ -192,6 +211,9 @@ export interface AppContextValue {
   setSkillTemplateOpen(open: boolean): void;
   setSheetShareOpen(open: boolean): void;
   setPortraitEditorOpen(open: boolean): void;
+  rollTarget(targetId: string, targetLabel: string): void;
+  dismissRoll(rollId: string): void;
+  clearRollFeed(): void;
   openSpellDialog(entry: RecordEntry | null): void;
   openEffectDialog(effect: TemporalEffect | null): void;
   closeRulesDialog(): void;
@@ -324,6 +346,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [currentRemoteEntry, setCurrentRemoteEntry] = useState<RemoteSheetEntry | null>(null);
   const [shareAccessNote, setShareAccessNote] = useState('');
   const [sheetShareOpen, setSheetShareOpen] = useState(false);
+  const [rollFeed, setRollFeed] = useState<VirtualTableRoll[]>([]);
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
 
   const [entryModal, setEntryModal] = useState<EntryModalConfig | null>(null);
@@ -589,6 +612,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       api.subscribeEvents(
         event => {
+          if (event.type === 'sheet.rolled' && event.payload && typeof event.payload === 'object') {
+            const p = event.payload as SheetRollBroadcastEvent;
+            if (p.rollId && Array.isArray(p.dice)) {
+              setRollFeed(prev => {
+                if (prev.some(item => item.rollId === p.rollId)) return prev;
+                const incoming: VirtualTableRoll = {
+                  rollId: p.rollId,
+                  sheetId: p.sheetId,
+                  rollerName: p.rollerName || 'Jogador',
+                  isRemote: p.rollerId !== acc.user?.id,
+                  characterName: p.characterName || 'Personagem',
+                  targetId: p.targetId,
+                  targetLabel: p.targetLabel,
+                  formula: p.formula,
+                  dice: p.dice,
+                  modifier: p.modifier,
+                  modifierLabel: p.modifierLabel,
+                  total: p.total,
+                  timestamp: p.timestamp
+                };
+                return [incoming, ...prev].slice(0, 8);
+              });
+            }
+            return;
+          }
           syncLiveState(event).catch(() => {});
         },
         () => {
@@ -1348,6 +1396,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [refreshRemote]
   );
 
+  const dismissRoll = useCallback((rollId: string) => {
+    setRollFeed(prev => prev.filter(item => item.rollId !== rollId));
+  }, []);
+
+  const clearRollFeed = useCallback(() => {
+    setRollFeed([]);
+  }, []);
+
+  const rollTarget = useCallback(
+    (targetId: string, targetLabel: string) => {
+      try {
+        const result = executeTargetRoll(store.getState(), targetId, targetLabel);
+        const localItem: VirtualTableRoll = {
+          rollId: result.id,
+          sheetId: currentRemoteEntry?.id,
+          rollerName: accountRef.current.user?.name || 'Você',
+          isRemote: false,
+          characterName: result.characterName,
+          targetId: result.targetId,
+          targetLabel: result.targetLabel,
+          formula: result.formula,
+          dice: result.dice,
+          modifier: result.modifier,
+          modifierLabel: result.modifierLabel,
+          total: result.total,
+          timestamp: result.timestamp
+        };
+        setRollFeed(prev => [localItem, ...prev.filter(item => item.rollId !== localItem.rollId)].slice(0, 8));
+        const api = remoteApiRef.current;
+        if (api && currentRemoteEntry?.id && currentRemoteEntry.accessMode !== 'link') {
+          void api.broadcastSheetRoll(currentRemoteEntry.id, result).catch(() => {});
+        }
+      } catch (error) {
+        setCloudFeedback(error instanceof Error ? error.message : 'Não foi possível rolar os dados.');
+      }
+    },
+    [currentRemoteEntry, store]
+  );
+
   const value: AppContextValue = {
     screen,
     mode,
@@ -1381,6 +1468,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         currentRemoteEntry.ownerId === account.user.id
     ),
     shareAccessNote,
+    rollFeed,
     recovery,
 
     store,
@@ -1431,6 +1519,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSkillTemplateOpen,
     setSheetShareOpen,
     setPortraitEditorOpen,
+    rollTarget,
+    dismissRoll,
+    clearRollFeed,
     openSpellDialog: entry => setRulesDialog({ kind: 'spell', entry }),
     openEffectDialog: effect => setRulesDialog({ kind: 'effect', effect }),
     closeRulesDialog: () => setRulesDialog(null),

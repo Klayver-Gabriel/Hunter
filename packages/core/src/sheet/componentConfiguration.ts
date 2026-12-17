@@ -7,6 +7,7 @@ import { allSkills, validateSkillTables } from '../character/skillTemplates.js';
 import { recordFor, recordNameKey, displayName } from '../character/componentCatalog.js';
 import { validateAppearance } from '../appearance/sheetAppearance.js';
 import type { CalculationRule } from '../calculations/calculations.js';
+import { isRollableTarget, type RollConfig } from '../calculations/diceExpression.js';
 import { applyCommand } from './commands.js';
 import { calculateCharacter, type CharacterCalculationResult } from '../calculations/characterCalculator.js';
 
@@ -18,6 +19,7 @@ export interface ComponentConfigurationPatch {
   rule?: CalculationRule;
   nonNegative?: boolean | null;
   value?: number;
+  roll?: RollConfig | null;
 }
 
 /** Shared by preview and commit; changes only the caller's private document draft. */
@@ -123,6 +125,9 @@ export function applyComponentConfiguration(
   const rule = structuredClone(patch.rule || component.calculation);
   if (patch.nonNegative != null) rule.nonNegative = patch.nonNegative;
   applyCommand(c, 'setCalculationRule', { target: component.id, rule, value: patch.value });
+  if (patch.roll !== undefined && isRollableTarget(component.id)) {
+    applyCommand(c, 'setRollConfig', { target: component.id, roll: patch.roll });
+  }
   document.sheetAppearance = validateAppearance(document.sheetAppearance);
   return component;
 }

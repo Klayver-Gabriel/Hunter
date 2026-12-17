@@ -3,13 +3,16 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { SheetDocument } from '@cheets/core';
 import { AppError, conflict, missing } from '../../shared/domain/errors.js';
 import {
+  EVENT_BUS_PORT,
   SHEET_REPOSITORY_PORT,
   STRUCTURED_LOGGER,
   SYSTEM_REPOSITORY_PORT,
   TASK_QUEUE_PORT,
+  type EventBusPort,
   type SharedSheetSummaryRecord,
   type SheetRecord,
   type SheetRepositoryPort,
+  type SheetRollBroadcastPayload,
   type SheetSummaryRecord,
   type StructuredLoggerPort,
   type SystemRepositoryPort,
@@ -37,7 +40,8 @@ export class SheetsService {
     @Inject(SHEET_REPOSITORY_PORT) private readonly repository: SheetRepositoryPort,
     @Inject(SYSTEM_REPOSITORY_PORT) private readonly systems: SystemRepositoryPort,
     @Optional() @Inject(TASK_QUEUE_PORT) private readonly queue?: TaskQueuePort,
-    @Optional() @Inject(STRUCTURED_LOGGER) private readonly logger?: StructuredLoggerPort
+    @Optional() @Inject(STRUCTURED_LOGGER) private readonly logger?: StructuredLoggerPort,
+    @Optional() @Inject(EVENT_BUS_PORT) private readonly events?: EventBusPort
   ) {}
 
   private extractContent(raw: unknown): {
@@ -216,5 +220,84 @@ export class SheetsService {
       throw conflict();
     }
     await this.enqueueArtifactCleanup(owner, id, rev, correlationId);
+  }
+
+  async broadcastRoll(
+    user: { id: string; name: string },
+    sheetId: string,
+    input: Record<string, unknown>
+  ): Promise<SheetRollBroadcastPayload> {
+    const current = await this.repository.get(user.id, sheetId);
+    if (!current) throw missing();
+
+    const rollId = typeof input.id === 'string' && input.id.trim().length > 0 && input.id.length <= 80
+      ? input.id.trim()
+      : randomUUID();
+    const targetId = typeof input.targetId === 'string' && input.targetId.length <= 120 ? input.targetId : '';
+    const targetLabel = typeof input.targetLabel === 'string' ? input.targetLabel.trim().slice(0, 120) : '';
+    const characterName =
+      typeof input.characterName === 'string' && input.characterName.trim()
+        ? input.characterName.trim().slice(0, 120)
+        : current.title;
+    const formula = typeof input.formula === 'string' ? input.formula.trim().slice(0, 160) : '';
+    const modifierLabel = typeof input.modifierLabel === 'string' ? input.modifierLabel.trim().slice(0, 120) : '';
+    const modifier = Number(input.modifier ?? 0);
+    const total = Number(input.total);
+    if (
+      !targetId ||
+      !targetLabel ||
+      !formula ||
+      !Number.isSafeInteger(modifier) ||
+      !Number.isSafeInteger(total) ||
+      !Array.isArray(input.dice) ||
+      input.dice.length === 0 ||
+      input.dice.length > 100
+    ) {
+      throw new AppError(400, 'invalid_roll', 'Dados da rolagem inválidos.');
+    }
+
+    const dice: SheetRollBroadcastPayload['dice'] = [];
+    for (const rawDie of input.dice) {
+      if (!rawDie || typeof rawDie !== 'object' || Array.isArray(rawDie)) {
+        throw new AppError(400, 'invalid_roll', 'Resultado de dado inválido.');
+      }
+      const d = rawDie as Record<string, unknown>;
+      const sides = Number(d.sides);
+      const value = Number(d.value);
+      const sign = d.sign === -1 ? -1 : 1;
+      if (
+        !Number.isInteger(sides) ||
+        sides < 2 ||
+        sides > 1000 ||
+        !Number.isInteger(value) ||
+        value < 1 ||
+        value > sides
+      ) {
+        throw new AppError(400, 'invalid_roll', 'Valor de dado fora dos limites permitidos.');
+      }
+      const sourceLabel = typeof d.sourceLabel === 'string' ? d.sourceLabel.trim().slice(0, 40) : undefined;
+      dice.push({ sides, value, sign, ...(sourceLabel ? { sourceLabel } : {}) });
+    }
+
+    const payload: SheetRollBroadcastPayload = {
+      rollId,
+      sheetId,
+      rollerId: user.id,
+      rollerName: user.name,
+      characterName,
+      targetId,
+      targetLabel,
+      formula,
+      dice,
+      modifier,
+      modifierLabel,
+      total,
+      timestamp: new Date().toISOString()
+    };
+
+    if (this.events?.publishSheetRoll) {
+      await this.events.publishSheetRoll(sheetId, payload).catch(() => {});
+    }
+    return payload;
   }
 }

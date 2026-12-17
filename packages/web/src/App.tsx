@@ -22,6 +22,7 @@ import { ComponentNamesDialog } from './features/customization/ComponentNamesDia
 import { ThemeEditorDialog } from './features/customization/ThemeEditorDialog.js';
 import { ThemeGalleryDialog } from './features/customization/ThemeGalleryDialog.js';
 import { SheetShareDialog } from './features/sharing/SheetShareDialog.js';
+import { DiceRollTray } from './components/dice/DiceRollTray.js';
 import { EntryModal } from './components/common/EntryModal.js';
 
 const SAVE_STATUS_LABELS: Record<SaveIndicatorStatus, string> = {
@@ -89,6 +90,8 @@ const CheetsShell: React.FC = () => {
           <EntryModal />
         </>
       )}
+
+      <DiceRollTray />
 
       <div
         className={`save-indicator ${saveStatus === 'saving' ? 'saving' : ''} ${isErrorStatus ? 'save-error' : ''}`.trim()}

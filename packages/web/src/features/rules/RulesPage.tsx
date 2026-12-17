@@ -9,6 +9,7 @@ import {
   level,
   maxHpBreakdown,
   proficiency,
+  resolveTargetRollPlan,
   saveBreakdown,
   signed,
   skillBreakdown
@@ -26,7 +27,8 @@ export const RulesPage: React.FC = () => {
     calculated,
     store,
     activeTheme,
-    setSkillTemplateOpen
+    setSkillTemplateOpen,
+    rollTarget
   } = useApp();
 
   const c = doc.character;
@@ -120,10 +122,11 @@ export const RulesPage: React.FC = () => {
           const result = saveBreakdown(c, ability.key);
           const saveLabel = label(`save:${ability.key}`, ability.label);
           const attrLabel = label(`attribute:${ability.key}`, ability.short);
+          const rollPlan = resolveTargetRollPlan(c, `save:${ability.key}`, saveLabel);
           return (
             <div
               key={ability.key}
-              className="save-row removable-component component-removal-leaf"
+              className={`save-row removable-component component-removal-leaf${rollPlan.canRoll ? ' save-row--rollable' : ''}`}
               data-component-hidden={isHidden(`save:${ability.key}`) ? '' : undefined}
               title={`${saveLabel}: modificador ${signed(result.ability)} + ${label('indicator:proficiency', 'proficiência')} ${signed(result.proficiency)}`}
             >
@@ -147,6 +150,21 @@ export const RulesPage: React.FC = () => {
                   : `${signed(result.ability)} atributo ${signed(result.proficiency)} ${label('indicator:proficiency', 'prof.')}`}
               </span>
               <strong>{signed(result.total)}</strong>
+              {rollPlan.canRoll && (
+                <button
+                  type="button"
+                  className="roll-trigger-btn"
+                  data-roll-target={`save:${ability.key}`}
+                  aria-label={`Rolar salvaguarda ${saveLabel}: ${rollPlan.formula}`}
+                  title={`Rolar ${saveLabel} (${rollPlan.formula})`}
+                  onClick={() => rollTarget(`save:${ability.key}`, `Salvaguarda · ${saveLabel}`)}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 2 21 7v10l-9 5-9-5V7Z" />
+                    <path d="M12 2v20M3 7l9 5 9-5" />
+                  </svg>
+                </button>
+              )}
               {result.error && <small className="rule-errors calculation-row-error">{result.error}</small>}
               <ComponentRemoveButton componentId={`save:${ability.key}`} fallback={ability.label} />
             </div>
@@ -234,10 +252,11 @@ export const RulesPage: React.FC = () => {
                 const trainingLabel = activeStep
                   ? `${activeStep.name} (${signed(result.training)})`
                   : `sem treinamento (${signed(result.training)})`;
+                const rollPlan = resolveTargetRollPlan(c, `skill:${skill.key}`, skillLabel);
                 return (
                   <div
                     key={skill.key}
-                    className="skill-row removable-component component-removal-leaf"
+                    className={`skill-row removable-component component-removal-leaf${rollPlan.canRoll ? ' skill-row--rollable' : ''}`}
                     data-component-hidden={isHidden(`skill:${skill.key}`) ? '' : undefined}
                     title={`${skillLabel}: ${label(`attribute:${ability.key}`, ability.short)} ${signed(result.ability)} + treinamento ${trainingLabel} + bônus manual ${signed(result.manual)} + bônus externo ${signed(result.external)} + maestria ${signed(result.mastery)}`}
                   >
@@ -305,6 +324,21 @@ export const RulesPage: React.FC = () => {
                       )}
                     </span>
                     <strong>{signed(result.total)}</strong>
+                    {rollPlan.canRoll && (
+                      <button
+                        type="button"
+                        className="roll-trigger-btn"
+                        data-roll-target={`skill:${skill.key}`}
+                        aria-label={`Rolar ${skillLabel}: ${rollPlan.formula}`}
+                        title={`Rolar ${skillLabel} (${rollPlan.formula})`}
+                        onClick={() => rollTarget(`skill:${skill.key}`, skillLabel)}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M12 2 21 7v10l-9 5-9-5V7Z" />
+                          <path d="M12 2v20M3 7l9 5 9-5" />
+                        </svg>
+                      </button>
+                    )}
                     {result.error && <small className="rule-errors calculation-row-error">{result.error}</small>}
                     <ComponentRemoveButton componentId={`skill:${skill.key}`} fallback={skill.name} />
                   </div>

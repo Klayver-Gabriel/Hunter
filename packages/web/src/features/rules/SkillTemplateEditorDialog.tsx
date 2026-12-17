@@ -56,7 +56,8 @@ export const SkillTemplateEditorDialog: React.FC = () => {
         trainingSteps: (row.trainingSteps || []).map(step => ({
           id: step.id,
           name: step.name.trim(),
-          bonus: Number(step.bonus)
+          bonus: Number(step.bonus),
+          ...(step.rollExpression?.trim() ? { rollExpression: step.rollExpression.trim() } : {})
         }))
       }));
       store.dispatch('saveSkillTemplate', { id: editingId, skills });

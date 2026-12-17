@@ -74,6 +74,13 @@ export class SheetsController {
     return this.sheets.update(req.sessionUser!.id, assertUuid(id), body, req.correlationId);
   }
 
+  @Post(':id/rolls')
+  @HttpCode(201)
+  async broadcastRoll(@Req() req: RequestWithSession, @Param('id') id: string): Promise<unknown> {
+    const body = await readJsonBody(req, this.config.bodyLimit);
+    return this.sheets.broadcastRoll(req.sessionUser!, assertUuid(id), body);
+  }
+
   @Delete(':id')
   async remove(@Req() req: RequestWithSession, @Param('id') id: string): Promise<{ ok: true }> {
     const body = await readJsonBody(req, this.config.bodyLimit);

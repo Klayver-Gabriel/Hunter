@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  DICE_LIMITS,
   MAX_TRAINING_STEPS_PER_SKILL,
   signed,
   uid,
@@ -31,7 +32,12 @@ export const SkillTrainingStepsEditor: React.FC<SkillTrainingStepsEditorProps> =
   };
 
   const summaryPreview = steps.length
-    ? steps.map(step => `${step.name || 'Sem nome'} ${signed(step.bonus)}`).join(' · ')
+    ? steps
+        .map(
+          step =>
+            `${step.name || 'Sem nome'} ${signed(step.bonus)}${step.rollExpression ? ` · ${step.rollExpression}` : ''}`
+        )
+        .join(' · ')
     : 'Sem etapas (somente +0)';
 
   return (
@@ -82,6 +88,24 @@ export const SkillTrainingStepsEditor: React.FC<SkillTrainingStepsEditorProps> =
                     onChange={e => {
                       const val = Number(e.target.value);
                       onChange(steps.map((item, i) => (i === index ? { ...item, bonus: val } : item)));
+                    }}
+                  />
+                </label>
+                <label>
+                  Dados (opcional)
+                  <input
+                    data-step-roll=""
+                    type="text"
+                    maxLength={DICE_LIMITS.maxExpressionLength}
+                    placeholder="Ex.: 1d4"
+                    value={step.rollExpression || ''}
+                    onChange={e => {
+                      const val = e.target.value;
+                      onChange(
+                        steps.map((item, i) =>
+                          i === index ? { ...item, rollExpression: val } : item
+                        )
+                      );
                     }}
                   />
                 </label>

@@ -1,6 +1,7 @@
 import { ATTRS, type Character } from '../character/character.js';
 import type { AbilityKey } from '../character/catalog.js';
 import { calculationTargets } from './calculationTargets.js';
+import { isRollableTarget, validateRollConfig, type RollConfig } from './diceExpression.js';
 
 export type CalculationMode = 'default' | 'manual' | 'formula' | 'progression';
 export type ProgressionPolicy = 'current' | 'recorded';
@@ -48,6 +49,7 @@ export interface CalculationsConfig {
   rules: Record<string, CalculationRule>;
   characteristics: CustomCharacteristic[];
   spellcasting: SpellcastingConfig;
+  rolls?: Record<string, RollConfig>;
 }
 
 export type TemporalEventKind = 'turn' | 'round' | 'rest';
@@ -77,7 +79,8 @@ export const DEFAULT_DT = '8 + PROFICIENCIA + MOD_CONJURACAO + BONUS_DT';
 export const createCalculations = (): CalculationsConfig => ({
   rules: {},
   characteristics: [],
-  spellcasting: { ability: 'int', formula: DEFAULT_DT, bonus: 0 }
+  spellcasting: { ability: 'int', formula: DEFAULT_DT, bonus: 0 },
+  rolls: {}
 });
 
 export const createTemporal = (): TemporalConfig => ({ turn: 0, round: 0, rest: 0, effects: [] });
@@ -161,6 +164,15 @@ export function validateCalculations(c: Character): Character {
     }
     if (rule.min != null && rule.max != null && (rule.min as number) > (rule.max as number)) {
       throw new Error(`Mínimo maior que máximo: ${id}.`);
+    }
+  }
+  if (config.rolls !== undefined) {
+    if (!isObj(config.rolls)) throw new Error('Configuração de rolagens inválida.');
+    for (const [id, roll] of Object.entries(config.rolls)) {
+      if (!isRollableTarget(id) || !targets.has(id)) {
+        throw new Error(`Alvo de rolagem inválido ou desconhecido: ${id}.`);
+      }
+      config.rolls[id] = validateRollConfig(roll);
     }
   }
   const casting = config.spellcasting;

@@ -2,6 +2,7 @@ import * as C from '../character/character.js';
 import type { Character, RecordListName } from '../character/character.js';
 import type { AbilityKey, ArmorSlotKey } from '../character/catalog.js';
 import { validateCalculations, targetIds, type CalculationRule, type SpellcastingConfig, type TemporalEventKind } from '../calculations/calculations.js';
+import { isRollableTarget, validateRollConfig } from '../calculations/diceExpression.js';
 import { calculateCharacter, baseValue, characterLevel, assertCalculations } from '../calculations/characterCalculator.js';
 import { advanceEvent } from './temporal.js';
 import * as D from '../character/catalog.js';
@@ -350,6 +351,19 @@ export function applyCommand(c: Character, type: string, p: SheetCommandPayload 
       }
       delete c.calculations.rules[target];
       assertCalculations(c);
+      break;
+    }
+    case 'setRollConfig': {
+      const target = String(p.target ?? '');
+      if (!isRollableTarget(target) || !targetIds(c).includes(target)) {
+        throw new Error(`Alvo de rolagem inválido: ${target}.`);
+      }
+      c.calculations.rolls ??= {};
+      if (p.roll == null) {
+        delete c.calculations.rolls[target];
+      } else {
+        c.calculations.rolls[target] = validateRollConfig(p.roll);
+      }
       break;
     }
     case 'setSpellcasting':

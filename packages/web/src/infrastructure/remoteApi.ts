@@ -2,6 +2,7 @@ import type {
   RemoteSheetApi,
   RemoteSheetEntry,
   RemoteThemeApiPort,
+  RollExecutionResult,
   SharedThemeRecord,
   SheetDocument,
   SystemProfile,
@@ -111,9 +112,26 @@ export interface CampaignRoomDetail extends CampaignSummary {
   joinRequests: Array<{ id: string; userId: string; name: string; createdAt: string }>;
 }
 
+export interface SheetRollBroadcastEvent {
+  rollId: string;
+  sheetId: string;
+  rollerId: string;
+  rollerName: string;
+  characterName: string;
+  targetId: string;
+  targetLabel: string;
+  formula: string;
+  dice: Array<{ sides: number; value: number; sign: 1 | -1; sourceLabel?: string }>;
+  modifier: number;
+  modifierLabel: string;
+  total: number;
+  timestamp: string;
+}
+
 export interface RemoteApiClient extends RemoteSheetApi, RemoteThemeApiPort {
   list(): Promise<SheetListItem[]>;
   listSharedSheets(): Promise<SharedSheetListItem[]>;
+  broadcastSheetRoll(sheetId: string, roll: RollExecutionResult): Promise<SheetRollBroadcastEvent>;
   getSheetShares(sheetId: string): Promise<SheetSharesOverviewResponse>;
   upsertSheetShare(
     sheetId: string,
@@ -150,7 +168,7 @@ export interface RemoteApiClient extends RemoteSheetApi, RemoteThemeApiPort {
   cancelPending(): void;
   renew(next: RemoteSessionInfo): void;
   subscribeEvents(
-    onUpdate: (event: { type?: string; id?: string; revision?: number }) => void,
+    onUpdate: (event: { type?: string; id?: string; revision?: number; payload?: unknown }) => void,
     onSync?: () => void,
     onExpired?: () => void
   ): () => void;
@@ -209,6 +227,8 @@ export function createRemoteApi({
     list: async () => (await request<{ sheets: SheetListItem[] }>('/api/sheets')).sheets,
     listSharedSheets: async () =>
       (await request<{ sheets: SharedSheetListItem[] }>('/api/sheets/shared')).sheets,
+    broadcastSheetRoll: (sheetId, roll) =>
+      request<SheetRollBroadcastEvent>(`/api/sheets/${encodeURIComponent(sheetId)}/rolls`, 'POST', roll),
     getSheetShares: sheetId =>
       request<SheetSharesOverviewResponse>(`/api/sheets/${encodeURIComponent(sheetId)}/shares`),
     upsertSheetShare: (sheetId, input) =>

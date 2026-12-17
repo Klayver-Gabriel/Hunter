@@ -11,3 +11,4 @@ import './cloud.css';
 import './login.css';
 import './picker.css';
 import './identity.css';
+import './dice-tray.css';

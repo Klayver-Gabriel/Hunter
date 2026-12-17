@@ -1,7 +1,7 @@
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import type { ServerResponse } from 'node:http';
 import type pg from 'pg';
-import { PG_POOL, type EventBusPort } from '../../shared/domain/ports.js';
+import { PG_POOL, type EventBusPort, type SheetRollBroadcastPayload } from '../../shared/domain/ports.js';
 
 const CHANNEL = 'hunter_events';
 
@@ -17,7 +17,7 @@ export class PostgresEventsService implements EventBusPort, OnApplicationShutdow
 
   private dispatch = (message: pg.Notification): void => {
     if (!message.payload) return;
-    let event: { userId?: string; type?: string; id?: string; revision?: number };
+    let event: { userId?: string; type?: string; id?: string; revision?: number; payload?: unknown };
     try {
       event = JSON.parse(message.payload) as typeof event;
     } catch {
@@ -29,7 +29,8 @@ export class PostgresEventsService implements EventBusPort, OnApplicationShutdow
     const data = `event: update\ndata: ${JSON.stringify({
       type: event.type,
       id: event.id,
-      revision: event.revision
+      revision: event.revision,
+      ...(event.payload !== undefined ? { payload: event.payload } : {})
     })}\n\n`;
     for (const response of targets) {
       if (!response.destroyed && !response.writableEnded) response.write(data);
@@ -96,6 +97,38 @@ export class PostgresEventsService implements EventBusPort, OnApplicationShutdow
       await this.db.query('SELECT pg_notify($1, $2)', [
         CHANNEL,
         JSON.stringify({ userId: row.userId, type, id: sheetId, revision })
+      ]);
+    }
+  }
+
+  async publishSheetRoll(sheetId: string, payload: SheetRollBroadcastPayload): Promise<void> {
+    const { rows } = await this.db.query(
+      `SELECT DISTINCT audience.user_id AS "userId" FROM (
+          SELECT s.owner_id AS user_id FROM hunter_sheets s WHERE s.id=$1 AND s.deleted_at IS NULL
+          UNION
+          SELECT c.owner_id FROM hunter_campaign_characters cc JOIN hunter_campaigns c ON c.id=cc.campaign_id
+            JOIN hunter_sheets s ON s.id=cc.sheet_id WHERE s.id=$1 AND s.deleted_at IS NULL
+          UNION
+          SELECT m.user_id FROM hunter_campaign_characters cc JOIN hunter_campaign_members m ON m.campaign_id=cc.campaign_id
+            JOIN hunter_sheets s ON s.id=cc.sheet_id WHERE s.id=$1 AND s.deleted_at IS NULL
+          UNION
+          SELECT sh.target_user_id FROM hunter_sheet_shares sh
+            JOIN hunter_sheets s ON s.id=sh.sheet_id AND s.deleted_at IS NULL
+            JOIN hunter_campaigns c ON c.id=sh.campaign_id
+            WHERE sh.sheet_id=$1
+              AND (c.owner_id=sh.target_user_id OR EXISTS (
+                SELECT 1 FROM hunter_campaign_members m WHERE m.campaign_id=c.id AND m.user_id=sh.target_user_id
+              ))
+              AND (c.owner_id=s.owner_id OR EXISTS (
+                SELECT 1 FROM hunter_campaign_members m WHERE m.campaign_id=c.id AND m.user_id=s.owner_id
+              ))
+        ) audience`,
+      [sheetId]
+    );
+    for (const row of rows as Array<{ userId: string }>) {
+      await this.db.query('SELECT pg_notify($1, $2)', [
+        CHANNEL,
+        JSON.stringify({ userId: row.userId, type: 'sheet.rolled', id: sheetId, payload })
       ]);
     }
   }

@@ -8,6 +8,8 @@ export * from './appearance/sheetAppearance.js';
 
 export * from './calculations/calculationTargets.js';
 export * from './calculations/calculations.js';
+export * from './calculations/diceExpression.js';
+export * from './calculations/diceEngine.js';
 export * from './calculations/formulaEvaluator.js';
 export * from './calculations/legacyHpCalculator.js';
 export * from './calculations/masteryCalculator.js';

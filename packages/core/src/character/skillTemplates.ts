@@ -1,5 +1,6 @@
 import { ABILITIES, SKILLS, type AbilityKey } from './catalog.js';
 import type { Character, SkillState } from './character.js';
+import { validateDiceExpression } from '../calculations/diceExpression.js';
 
 export const MAX_TRAINING_STEPS_PER_SKILL = 10;
 
@@ -7,6 +8,7 @@ export interface SkillTrainingStep {
   id: string;
   name: string;
   bonus: number;
+  rollExpression?: string;
 }
 
 export interface SkillTemplateRow {
@@ -71,11 +73,16 @@ export function validateTrainingSteps(steps: unknown): SkillTrainingStep[] {
     if (typeof candidate.bonus !== 'number' || !Number.isFinite(candidate.bonus)) {
       throw new Error('Bônus da etapa de treinamento inválido.');
     }
+    const rollExpression =
+      candidate.rollExpression !== undefined && candidate.rollExpression !== ''
+        ? validateDiceExpression(candidate.rollExpression, { allowEmpty: true })
+        : '';
     seenIds.add(candidate.id);
     normalized.push({
       id: candidate.id,
       name: candidate.name.trim(),
-      bonus: candidate.bonus
+      bonus: candidate.bonus,
+      ...(rollExpression ? { rollExpression } : {})
     });
   }
   return normalized;
@@ -251,6 +258,7 @@ export function saveSkillTemplate(character: Character, id: string, skills: Skil
   for (const { key } of removed) {
     if (!SKILLS.some(skill => skill.key === key)) delete character.dnd.skills[key];
     delete character.calculations?.rules[`skill:${key}`];
+    if (character.calculations?.rolls) delete character.calculations.rolls[`skill:${key}`];
   }
   character.skillTables = tables;
   initializeSkillTables(character);

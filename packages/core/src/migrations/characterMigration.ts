@@ -242,6 +242,7 @@ export function migrateCharacter(rawInput: unknown, options: AssertCalculationsO
       migrated.dnd.skills[skill.key] = migrateLegacySkillState(sourceSkills[skill.key], dndSteps);
     }
   }
+  migrated.calculations.rolls ??= {};
   validateCalculations(migrated);
   for (const [id, rule] of Object.entries(migrated.calculations.rules)) {
     if (rule.mode === 'progression' && rule.policy === 'recorded' && !rule.history) {
