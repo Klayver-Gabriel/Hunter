@@ -32,7 +32,7 @@ button {
   cursor: pointer;
 }
 
-input, textarea, select {
+:where(input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
   min-height: var(--control-height);
   padding: var(--sp-2) var(--sp-3);
   border: var(--border-thin);
@@ -42,6 +42,16 @@ input, textarea, select {
   color: var(--parchment);
   background: var(--iron-panel);
   accent-color: var(--accent-cyan);
+}
+
+:where(input[type="checkbox"], input[type="radio"]) {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent-cyan);
+  cursor: pointer;
 }
 
 :focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 3px; }

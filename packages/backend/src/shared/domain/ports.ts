@@ -110,10 +110,24 @@ export interface SheetRollBroadcastPayload {
   characterName: string;
   targetId: string;
   targetLabel: string;
+  rollKind?: 'test' | 'attack' | 'damage';
   formula: string;
   dice: Array<{ sides: number; value: number; sign: 1 | -1; kept?: boolean; sourceLabel?: string }>;
   modifier: number;
   modifierLabel: string;
+  appliedModifications?: Array<{
+    id: string;
+    name: string;
+    source: string;
+    numericBonus: number;
+    diceExpression?: string;
+  }>;
+  critical?: {
+    outcome: 'none' | 'critical_success' | 'critical_failure';
+    label: string;
+    ruleUsed: string;
+    reason: string;
+  };
   total: number;
   timestamp: string;
 }

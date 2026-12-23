@@ -23,7 +23,9 @@ import {
 } from '@cheets/core';
 import { AttributeModifierEditor } from '../customization/AttributeModifierEditor.js';
 import { CalculationPresetsEditor } from '../customization/CalculationPresetsEditor.js';
+import { CriticalRuleEditor } from '../customization/CriticalRuleEditor.js';
 import { LevelingConfigEditor, ORDEM_NEX_LEVELING_PRESET } from '../customization/LevelingConfigEditor.js';
+import { ProficiencyRuleEditor } from '../customization/ProficiencyRuleEditor.js';
 import { SkillTrainingStepsEditor } from '../rules/SkillTrainingStepsEditor.js';
 import {
   exportSystemTemplateJSONFile,
@@ -604,6 +606,10 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
           id: step.id,
           name: step.name.trim(),
           bonus: Number(step.bonus) || 0,
+          ...(step.bonusFormula?.trim() ? { bonusFormula: step.bonusFormula.trim() } : {}),
+          ...(step.bonusFormula?.trim() && step.formulaScope === 'total'
+            ? { formulaScope: 'total' as const }
+            : {}),
           ...(step.rollExpression?.trim() ? { rollExpression: step.rollExpression.trim() } : {})
         }))
       })),
@@ -1036,6 +1042,33 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
 
         {/* TAB 3: SKILLS & TRAINING STEPS */}
         <section className="builder-panel" hidden={tab !== 'skills'}>
+          <details className="prof-collapsible">
+            <summary>
+              <span>Cálculo padrão de Proficiência do sistema</span>
+              <span className="prof-collapsible__badge">
+                {calculations.rules?.['indicator:proficiency']?.mode === 'formula'
+                  ? calculations.rules['indicator:proficiency']!.formula
+                  : calculations.rules?.['indicator:proficiency']?.mode === 'manual'
+                    ? `Fixo ${calculations.rules['indicator:proficiency']!.value ?? 0}`
+                    : 'Padrão D&D (+2..+6)'}
+              </span>
+            </summary>
+            <div className="prof-collapsible__body">
+              <ProficiencyRuleEditor
+                compact
+                levelLabel={calculations.leveling?.label || 'Nível'}
+                value={calculations.rules?.['indicator:proficiency']}
+                onChange={next =>
+                  setCalculations(prev => {
+                    const nextRules = { ...(prev.rules || {}) };
+                    if (next && next.mode !== 'default') nextRules['indicator:proficiency'] = next;
+                    else delete nextRules['indicator:proficiency'];
+                    return { ...prev, rules: nextRules };
+                  })
+                }
+              />
+            </div>
+          </details>
           <div className="builder-quick-box">
             <strong>Progressão rápida de etapas (aplica a todas as perícias)</strong>
             <div className="btn-row">
@@ -1059,6 +1092,23 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
               ))}
             </div>
           </div>
+
+          <SkillTrainingStepsEditor
+            variant="global"
+            skillKey="system_global"
+            skillName={skills[0]?.name || 'Perícia'}
+            sampleSkillName={skills[0]?.name || 'Perícia'}
+            skillAbility={skills[0]?.ability || 'for'}
+            steps={skills[0]?.trainingSteps || []}
+            onChange={nextSteps =>
+              setSkills(prev =>
+                prev.map(s => ({
+                  ...s,
+                  trainingSteps: nextSteps.map(step => ({ ...step }))
+                }))
+              )
+            }
+          />
 
           <div className="builder-quick-box">
             <strong>Adicionar várias perícias de uma vez</strong>
@@ -1192,9 +1242,15 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
                     Remover
                   </button>
                   <SkillTrainingStepsEditor
+                    variant="skill"
                     skillKey={skill.key}
                     skillName={skill.name}
+                    skillAbility={skill.ability}
                     steps={skill.trainingSteps || []}
+                    isCustomized={
+                      JSON.stringify(skill.trainingSteps || []) !==
+                      JSON.stringify(skills[0]?.trainingSteps || [])
+                    }
                     onChange={nextSteps =>
                       setSkills(prev =>
                         prev.map((s, i) => (i === idx ? { ...s, trainingSteps: nextSteps } : s))
@@ -1285,6 +1341,17 @@ export const SystemBuilderDialog: React.FC<SystemBuilderDialogProps> = ({
               Rolagens ativas configuradas neste sistema: <strong>{activeRollCount}</strong>
             </p>
           </div>
+
+          <CriticalRuleEditor
+            title="Regra padrão de crítico do sistema"
+            value={calculations.criticalRule}
+            onChange={next =>
+              setCalculations(prev => ({
+                ...prev,
+                criticalRule: next
+              }))
+            }
+          />
 
           <details className="system-advanced">
             <summary>Modo avançado (JSON de cálculos e aparência — opcional)</summary>

@@ -5,6 +5,7 @@ import {
   activeSkills,
   armorClassBreakdown,
   displayName,
+  evaluateTrainingStepBonus,
   initiativeBreakdown,
   level,
   maxHpBreakdown,
@@ -288,6 +289,10 @@ export const RulesPage: React.FC = () => {
                         steps.map((step, stepIndex) => {
                           const isSelected = activeIndex === stepIndex;
                           const isFilled = activeIndex >= 0 && stepIndex <= activeIndex;
+                          const stepEval = evaluateTrainingStepBonus(c, step, stepIndex, skill.ability);
+                          const stepBonusText = stepEval.isFormula
+                            ? `${signed(stepEval.value)}${stepEval.replacesBase ? ' total' : ''} · ${step.bonusFormula}`
+                            : signed(stepEval.value);
                           return (
                             <button
                               key={step.id}
@@ -296,8 +301,8 @@ export const RulesPage: React.FC = () => {
                               data-skill-step={skill.key}
                               data-step-id={step.id}
                               aria-pressed={isSelected}
-                              aria-label={`${skillLabel}: ${step.name} (${signed(step.bonus)})`}
-                              title={`${step.name} (${signed(step.bonus)})${isSelected ? ' — clique para desmarcar' : ''}`}
+                              aria-label={`${skillLabel}: ${step.name} (${stepBonusText})`}
+                              title={`${step.name} (${stepBonusText})${isSelected ? ' — clique para desmarcar' : ''}`}
                               disabled={readOnly}
                               onClick={() =>
                                 store.dispatch('setSkill', {

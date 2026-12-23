@@ -1,5 +1,6 @@
 import type { AbilityKey } from '../character/catalog.js';
 import { signed } from './common.js';
+import { validateCriticalRuleConfig, type CriticalRuleConfig } from './criticalEvaluator.js';
 
 export const DICE_LIMITS = Object.freeze({
   maxExpressionLength: 120,
@@ -56,9 +57,150 @@ export interface RollConfig {
   selection?: DicePoolSelection;
   autoRules?: AutoDiceRule[];
   zeroRule?: ZeroDiceRule;
+  criticalRule?: CriticalRuleConfig;
+}
+
+export interface WeaponAttackRollConfig {
+  enabled?: boolean;
+  expression: string;
+  selection?: DicePoolSelection;
+  autoRules?: AutoDiceRule[];
+  zeroRule?: ZeroDiceRule;
+  ability?: AbilityKey;
+  skillKey?: string;
+  includeProficiency?: boolean;
+  extraBonus?: number;
+  criticalRule?: CriticalRuleConfig;
+}
+
+export type CriticalDamageMode =
+  | 'multiply_dice'
+  | 'multiply_dice_result'
+  | 'multiply_total'
+  | 'max_dice_plus_roll'
+  | 'extra_dice';
+
+export interface CriticalDamageEffectConfig {
+  mode: CriticalDamageMode;
+  multiplier?: number;
+  extraDice?: string;
+  applyToModifications?: boolean;
+}
+
+export const DEFAULT_CRITICAL_DAMAGE_EFFECT: Readonly<CriticalDamageEffectConfig> = Object.freeze({
+  mode: 'multiply_dice',
+  multiplier: 2,
+  applyToModifications: false
+});
+
+export interface WeaponDamageRollConfig {
+  enabled?: boolean;
+  expression: string;
+  selection?: DicePoolSelection;
+  autoRules?: AutoDiceRule[];
+  zeroRule?: ZeroDiceRule;
+  ability?: AbilityKey;
+  includeAbilityModifier?: boolean;
+  extraBonus?: number;
+  criticalEffect?: CriticalDamageEffectConfig;
+  criticalRule?: CriticalRuleConfig;
 }
 
 const VALID_SELECTIONS: readonly DicePoolSelection[] = ['sum', 'keep_highest', 'keep_lowest'];
+const VALID_CRITICAL_DAMAGE_MODES: readonly CriticalDamageMode[] = [
+  'multiply_dice',
+  'multiply_dice_result',
+  'multiply_total',
+  'max_dice_plus_roll',
+  'extra_dice'
+];
+
+export function normalizeCriticalDamageEffect(
+  raw?: CriticalDamageEffectConfig | null
+): CriticalDamageEffectConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_CRITICAL_DAMAGE_EFFECT };
+  }
+  const mode: CriticalDamageMode = VALID_CRITICAL_DAMAGE_MODES.includes(raw.mode)
+    ? raw.mode
+    : 'multiply_dice';
+  const multRaw = Number(raw.multiplier ?? 2);
+  const multiplier = Number.isFinite(multRaw) ? Math.min(10, Math.max(2, Math.round(multRaw))) : 2;
+  const applyToModifications = Boolean(raw.applyToModifications);
+  if (mode === 'extra_dice') {
+    return {
+      mode,
+      extraDice: typeof raw.extraDice === 'string' && raw.extraDice.trim() ? raw.extraDice.trim() : '1d6',
+      ...(applyToModifications ? { applyToModifications: true } : {})
+    };
+  }
+  if (mode === 'max_dice_plus_roll') {
+    return {
+      mode,
+      ...(applyToModifications ? { applyToModifications: true } : {})
+    };
+  }
+  return {
+    mode,
+    multiplier,
+    ...(applyToModifications ? { applyToModifications: true } : {})
+  };
+}
+
+export function validateCriticalDamageEffect(raw: unknown): CriticalDamageEffectConfig {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Configuração de efeito de crítico inválida.');
+  }
+  const c = raw as Record<string, unknown>;
+  const mode = c.mode as CriticalDamageMode;
+  if (!VALID_CRITICAL_DAMAGE_MODES.includes(mode)) {
+    throw new Error('Modo de efeito de crítico inválido.');
+  }
+  const applyToModifications = Boolean(c.applyToModifications);
+
+  if (mode === 'extra_dice') {
+    const extraDice = validateDiceExpression(c.extraDice ?? '', { allowEmpty: false });
+    return {
+      mode,
+      extraDice,
+      ...(applyToModifications ? { applyToModifications: true } : {})
+    };
+  }
+
+  if (mode === 'max_dice_plus_roll') {
+    return {
+      mode,
+      ...(applyToModifications ? { applyToModifications: true } : {})
+    };
+  }
+
+  const multiplier = Number(c.multiplier ?? 2);
+  if (!Number.isInteger(multiplier) || multiplier < 2 || multiplier > 10) {
+    throw new Error('Multiplicador de crítico deve ser um número inteiro entre 2 e 10.');
+  }
+  return {
+    mode,
+    multiplier,
+    ...(applyToModifications ? { applyToModifications: true } : {})
+  };
+}
+
+export function describeCriticalDamageEffect(raw?: CriticalDamageEffectConfig | null): string {
+  const eff = normalizeCriticalDamageEffect(raw);
+  const mult = eff.multiplier ?? 2;
+  switch (eff.mode) {
+    case 'multiply_dice':
+      return `${mult}× dados`;
+    case 'multiply_dice_result':
+      return `${mult}× resultado dos dados`;
+    case 'multiply_total':
+      return `${mult}× valor total`;
+    case 'max_dice_plus_roll':
+      return 'Máx. dados + rolagem';
+    case 'extra_dice':
+      return `+${eff.extraDice || '1d6'} extra`;
+  }
+}
 
 const VALID_ABILITIES: readonly AbilityKey[] = ['for', 'des', 'con', 'int', 'sab', 'car'];
 const VALID_SOURCES: readonly AutoDiceSource[] = [
@@ -355,6 +497,10 @@ export function validateRollConfig(raw: unknown): RollConfig {
     autoRules.push(validated);
   }
   const zeroRule = candidate.zeroRule !== undefined ? validateZeroDiceRule(candidate.zeroRule) : undefined;
+  const criticalRule =
+    candidate.criticalRule !== undefined
+      ? validateCriticalRuleConfig(candidate.criticalRule)
+      : undefined;
 
   return {
     enabled: candidate.enabled,
@@ -362,6 +508,114 @@ export function validateRollConfig(raw: unknown): RollConfig {
     includeTargetModifier,
     ...(selection !== 'sum' ? { selection } : {}),
     autoRules,
-    ...(zeroRule ? { zeroRule } : {})
+    ...(zeroRule ? { zeroRule } : {}),
+    ...(criticalRule ? { criticalRule } : {})
+  };
+}
+
+export function validateWeaponAttackRollConfig(raw: unknown): WeaponAttackRollConfig {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Configuração de rolagem de ataque inválida.');
+  }
+  const c = raw as Record<string, unknown>;
+  const enabled = c.enabled !== false;
+  const expression = validateDiceExpression(c.expression ?? '1d20', { allowEmpty: true });
+  const selection = (c.selection ?? 'sum') as DicePoolSelection;
+  if (!VALID_SELECTIONS.includes(selection)) {
+    throw new Error('Modo de seleção na rolagem de ataque inválido.');
+  }
+  const rawAuto = Array.isArray(c.autoRules) ? c.autoRules : [];
+  if (rawAuto.length > DICE_LIMITS.maxAutoRules) {
+    throw new Error(`Ataque aceita no máximo ${DICE_LIMITS.maxAutoRules} regras automáticas.`);
+  }
+  const autoRules = rawAuto.map(validateAutoDiceRule);
+  const zeroRule = c.zeroRule !== undefined ? validateZeroDiceRule(c.zeroRule) : undefined;
+  const ability =
+    c.ability !== undefined && c.ability !== ''
+      ? (() => {
+          if (!VALID_ABILITIES.includes(c.ability as AbilityKey)) {
+            throw new Error('Atributo da rolagem de ataque inválido.');
+          }
+          return c.ability as AbilityKey;
+        })()
+      : undefined;
+  const skillKey =
+    typeof c.skillKey === 'string' && c.skillKey.trim()
+      ? (() => {
+          const k = c.skillKey.trim();
+          if (!ID_PATTERN.test(k)) throw new Error('Perícia da rolagem de ataque inválida.');
+          return k;
+        })()
+      : undefined;
+  const includeProficiency = c.includeProficiency === undefined ? undefined : Boolean(c.includeProficiency);
+  const extraBonus = c.extraBonus === undefined || c.extraBonus === '' ? 0 : Number(c.extraBonus);
+  if (!Number.isFinite(extraBonus) || Math.abs(extraBonus) > DICE_LIMITS.maxConstant) {
+    throw new Error('Bônus extra de ataque fora dos limites permitidos.');
+  }
+  const criticalRule =
+    c.criticalRule !== undefined ? validateCriticalRuleConfig(c.criticalRule) : undefined;
+
+  return {
+    enabled,
+    expression,
+    ...(selection !== 'sum' ? { selection } : {}),
+    ...(autoRules.length > 0 ? { autoRules } : {}),
+    ...(zeroRule ? { zeroRule } : {}),
+    ...(ability ? { ability } : {}),
+    ...(skillKey ? { skillKey } : {}),
+    ...(includeProficiency !== undefined ? { includeProficiency } : {}),
+    ...(extraBonus !== 0 ? { extraBonus } : {}),
+    ...(criticalRule ? { criticalRule } : {})
+  };
+}
+
+export function validateWeaponDamageRollConfig(raw: unknown): WeaponDamageRollConfig {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Configuração de rolagem de dano inválida.');
+  }
+  const c = raw as Record<string, unknown>;
+  const enabled = c.enabled !== false;
+  const expression = validateDiceExpression(c.expression ?? '', { allowEmpty: true });
+  const selection = (c.selection ?? 'sum') as DicePoolSelection;
+  if (!VALID_SELECTIONS.includes(selection)) {
+    throw new Error('Modo de seleção na rolagem de dano inválido.');
+  }
+  const rawAuto = Array.isArray(c.autoRules) ? c.autoRules : [];
+  if (rawAuto.length > DICE_LIMITS.maxAutoRules) {
+    throw new Error(`Dano aceita no máximo ${DICE_LIMITS.maxAutoRules} regras automáticas.`);
+  }
+  const autoRules = rawAuto.map(validateAutoDiceRule);
+  const zeroRule = c.zeroRule !== undefined ? validateZeroDiceRule(c.zeroRule) : undefined;
+  const ability =
+    c.ability !== undefined && c.ability !== ''
+      ? (() => {
+          if (!VALID_ABILITIES.includes(c.ability as AbilityKey)) {
+            throw new Error('Atributo da rolagem de dano inválido.');
+          }
+          return c.ability as AbilityKey;
+        })()
+      : undefined;
+  const includeAbilityModifier =
+    c.includeAbilityModifier === undefined ? true : Boolean(c.includeAbilityModifier);
+  const extraBonus = c.extraBonus === undefined || c.extraBonus === '' ? 0 : Number(c.extraBonus);
+  if (!Number.isFinite(extraBonus) || Math.abs(extraBonus) > DICE_LIMITS.maxConstant) {
+    throw new Error('Bônus extra de dano fora dos limites permitidos.');
+  }
+  const criticalEffect =
+    c.criticalEffect !== undefined ? validateCriticalDamageEffect(c.criticalEffect) : undefined;
+  const criticalRule =
+    c.criticalRule !== undefined ? validateCriticalRuleConfig(c.criticalRule) : undefined;
+
+  return {
+    enabled,
+    expression,
+    ...(selection !== 'sum' ? { selection } : {}),
+    ...(autoRules.length > 0 ? { autoRules } : {}),
+    ...(zeroRule ? { zeroRule } : {}),
+    ...(ability ? { ability } : {}),
+    includeAbilityModifier,
+    ...(extraBonus !== 0 ? { extraBonus } : {}),
+    ...(criticalEffect ? { criticalEffect } : {}),
+    ...(criticalRule ? { criticalRule } : {})
   };
 }

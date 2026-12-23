@@ -11,6 +11,8 @@ import {
   resolveTargetRollPlan,
   type AttributeModifierConfig,
   type CalculationPreset,
+  type CalculationRule,
+  type CriticalRuleConfig,
   type LevelingConfig,
   type PromoteToSystemOptions,
   type RollConfig
@@ -18,7 +20,9 @@ import {
 import { useApp } from '../../context/AppContext.js';
 import { AttributeModifierEditor } from './AttributeModifierEditor.js';
 import { CalculationPresetsEditor } from './CalculationPresetsEditor.js';
+import { CriticalRuleEditor } from './CriticalRuleEditor.js';
 import { LevelingConfigEditor } from './LevelingConfigEditor.js';
+import { ProficiencyRuleEditor } from './ProficiencyRuleEditor.js';
 import { RollConfigEditor } from './RollConfigEditor.js';
 
 export const CalculationsPage: React.FC = () => {
@@ -44,6 +48,10 @@ export const CalculationsPage: React.FC = () => {
   const [levelingFeedback, setLevelingFeedback] = useState('');
   const [rollError, setRollError] = useState('');
   const [rollFeedback, setRollFeedback] = useState('');
+  const [critError, setCritError] = useState('');
+  const [critFeedback, setCritFeedback] = useState('');
+  const [profError, setProfError] = useState('');
+  const [profFeedback, setProfFeedback] = useState('');
   const [templateTargetId, setTemplateTargetId] = useState('');
   const [newSystemTitle, setNewSystemTitle] = useState('');
   const [templateBusy, setTemplateBusy] = useState(false);
@@ -72,6 +80,43 @@ export const CalculationsPage: React.FC = () => {
   const [draftLeveling, setDraftLeveling] = useState<LevelingConfig>(savedLeveling);
   const [levelingDirty, setLevelingDirty] = useState(false);
   const effectiveLeveling = levelingDirty ? draftLeveling : savedLeveling;
+
+  const savedCritical: CriticalRuleConfig | undefined = c.calculations.criticalRule;
+  const [draftCritical, setDraftCritical] = useState<CriticalRuleConfig | undefined>(savedCritical);
+  const [critDirty, setCritDirty] = useState(false);
+  const effectiveCritical = critDirty ? draftCritical : savedCritical;
+
+  const savedProfRule: CalculationRule | undefined = c.calculations.rules['indicator:proficiency'];
+  const [draftProfRule, setDraftProfRule] = useState<CalculationRule | undefined>(savedProfRule);
+  const [profDirty, setProfDirty] = useState(false);
+  const effectiveProfRule = profDirty ? draftProfRule : savedProfRule;
+
+  const handleSaveProficiency = () => {
+    try {
+      store.dispatch('setCalculationRule', {
+        target: 'indicator:proficiency',
+        rule: effectiveProfRule ?? { mode: 'default' }
+      });
+      setProfDirty(false);
+      setProfError('');
+      setProfFeedback('Cálculo de proficiência salvo.');
+    } catch (err) {
+      setProfError(err instanceof Error ? err.message : 'Regra de proficiência inválida.');
+      setProfFeedback('');
+    }
+  };
+
+  const handleSaveCritical = () => {
+    try {
+      store.dispatch('setCriticalRule', { criticalRule: effectiveCritical ?? null });
+      setCritDirty(false);
+      setCritError('');
+      setCritFeedback('Regra padrão de crítico salva.');
+    } catch (err) {
+      setCritError(err instanceof Error ? err.message : 'Regra de crítico inválida.');
+      setCritFeedback('');
+    }
+  };
 
   const handleSaveAttrMod = () => {
     try {
@@ -643,6 +688,47 @@ export const CalculationsPage: React.FC = () => {
         </p>
       </section>
 
+      <section className="panel codex-section" id="proficiency-config" aria-label="Cálculo de proficiência">
+        <div className="panel__header">
+          <h2 className="panel__title">
+            Cálculo de {label('indicator:proficiency', 'Proficiência')}
+          </h2>
+          <button
+            type="button"
+            className="btn btn--primary btn--sm"
+            id="btn-save-proficiency-rule"
+            disabled={readOnly}
+            onClick={handleSaveProficiency}
+          >
+            Salvar {label('indicator:proficiency', 'proficiência').toLowerCase()}
+          </button>
+        </div>
+        <p>
+          Configure como o bônus de {label('indicator:proficiency', 'proficiência')} escala com o{' '}
+          {label('field:info.level', savedLeveling.label).toLowerCase()} (ex.: padrão D&amp;D, metade
+          do nível, valor fixo ou fórmula personalizada). Esse valor alimenta salvaguardas, ataques e
+          etapas de perícias que usam <code>PROFICIENCIA</code>.
+        </p>
+        <ProficiencyRuleEditor
+          value={effectiveProfRule}
+          levelLabel={label('field:info.level', savedLeveling.label)}
+          proficiencyLabel={label('indicator:proficiency', 'Proficiência')}
+          onChange={next => {
+            setDraftProfRule(next);
+            setProfDirty(true);
+            setProfError('');
+            setProfFeedback('');
+          }}
+          disabled={readOnly}
+        />
+        <p className="rule-errors" role="alert" hidden={!profError}>
+          {profError}
+        </p>
+        <p className="share-dialog-status" role="status" hidden={!profFeedback}>
+          {profFeedback}
+        </p>
+      </section>
+
       <section className="panel codex-section" id="leveling-config" aria-label="Sistema de nível e progressão">
         <div className="panel__header">
           <h2 className="panel__title">Sistema de nível, NEX &amp; brasão</h2>
@@ -676,6 +762,43 @@ export const CalculationsPage: React.FC = () => {
         </p>
         <p className="share-dialog-status" role="status" hidden={!levelingFeedback}>
           {levelingFeedback}
+        </p>
+      </section>
+
+      <section className="panel codex-section" id="critical-rule-config" aria-label="Condições de crítico">
+        <div className="panel__header">
+          <h2 className="panel__title">Condições de sucesso &amp; falha crítica</h2>
+          <button
+            type="button"
+            className="btn btn--primary btn--sm"
+            id="btn-save-critical-rule"
+            disabled={readOnly}
+            onClick={handleSaveCritical}
+          >
+            Salvar regra de crítico
+          </button>
+        </div>
+        <p>
+          Defina a regra padrão de crítico desta ficha usando expressões declarativas seguras (ex.:{' '}
+          <code>dado &gt;= 20</code>, <code>dado &gt;= margem_critico</code> ou{' '}
+          <code>contar(6) &gt;= 2</code>). Rolagens individuais e armas podem sobrescrever esta regra.
+        </p>
+        <CriticalRuleEditor
+          title="Regra padrão da ficha"
+          value={effectiveCritical}
+          onChange={next => {
+            setDraftCritical(next);
+            setCritDirty(true);
+            setCritError('');
+            setCritFeedback('');
+          }}
+          disabled={readOnly}
+        />
+        <p className="rule-errors" role="alert" hidden={!critError}>
+          {critError}
+        </p>
+        <p className="share-dialog-status" role="status" hidden={!critFeedback}>
+          {critFeedback}
         </p>
       </section>
 

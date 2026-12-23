@@ -29,6 +29,9 @@ import {
 import { legacySystemOverrides } from '../systems/gameSystems.js';
 import { restoreDndProfile } from './retiredSystemProfiles.js';
 import { validateEquipmentPhoto, validatePhotoDataUrl } from '../character/equipmentPhoto.js';
+import { validateEquipmentRegionsList } from '../character/equipmentRegions.js';
+import { validateModificationsList } from '../character/modifications.js';
+import { validateWeaponAttackRollConfig, validateWeaponDamageRollConfig } from '../calculations/diceExpression.js';
 
 export function migrateCharacter(rawInput: unknown, options: AssertCalculationsOptions = {}): Character {
   if (!rawInput || typeof rawInput !== 'object' || Array.isArray(rawInput)) {
@@ -116,6 +119,7 @@ export function migrateCharacter(rawInput: unknown, options: AssertCalculationsO
       talisman: (sourceEquipment.talisman as string | null) || null
     },
     buffs: Array.isArray(raw.buffs) ? (raw.buffs as Buff[]) : [],
+    ...(raw.modifications !== undefined ? { modifications: validateModificationsList(raw.modifications) } : {}),
     masteries: (raw.masteries && typeof raw.masteries === 'object' ? raw.masteries : {}) as Character['masteries'],
     library: { ...sourceLibrary, weapons, armors },
     meta: { ...defaults.meta, ...((raw.meta as Record<string, unknown>) || {}) }
@@ -197,6 +201,17 @@ export function migrateCharacter(rawInput: unknown, options: AssertCalculationsO
       } catch {
         throw new Error('Foto de equipamento inválida.');
       }
+    }
+    if (item.regions !== undefined) {
+      item.regions = validateEquipmentRegionsList(item.regions);
+    }
+  }
+  for (const weapon of migrated.library.weapons) {
+    if (weapon.attackRoll !== undefined) {
+      weapon.attackRoll = validateWeaponAttackRollConfig(weapon.attackRoll);
+    }
+    if (weapon.damageRoll !== undefined) {
+      weapon.damageRoll = validateWeaponDamageRollConfig(weapon.damageRoll);
     }
   }
   for (const key of ATTRS) {

@@ -1,5 +1,7 @@
 export * from './character/catalog.js';
 export * from './character/equipmentPhoto.js';
+export * from './character/equipmentRegions.js';
+export * from './character/modifications.js';
 export * from './character/skillTemplates.js';
 export * from './character/character.js';
 export * from './character/componentCatalog.js';
@@ -8,6 +10,7 @@ export * from './appearance/sheetAppearance.js';
 
 export * from './calculations/calculationTargets.js';
 export * from './calculations/calculations.js';
+export * from './calculations/criticalEvaluator.js';
 export * from './calculations/diceExpression.js';
 export * from './calculations/diceEngine.js';
 export * from './calculations/formulaEvaluator.js';

@@ -2,7 +2,7 @@
 .category-nav, .customization-filters, .calculation-actions, .event-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: .75rem; align-items: end; }
 .category-nav button[aria-pressed="true"] { outline: 2px solid var(--guild-gold); }
 .customization-filters > label { flex: 1; min-width: 160px; }
-.customization-filters input, .customization-filters select, .name-row input:not([type="checkbox"]), .rules-dialog input, .rules-dialog select, .rules-dialog textarea { display: block; width: 100%; min-width: 0; background: var(--iron-panel-lt); color: var(--parchment); border: var(--border-thin); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); font: inherit; }
+.customization-filters input, .customization-filters select, .name-row :where(input:not([type="checkbox"])), .rules-dialog :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { display: block; width: 100%; min-width: 0; background: var(--iron-panel-lt); color: var(--parchment); border: var(--border-thin); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); font: inherit; }
 .name-row { display: grid; grid-template-columns: 1fr 1.5fr auto auto; gap: .8rem; align-items: center; border-block-end: 1px solid var(--iron-line-lt); padding-block: .8rem; }
 .name-row small { display: block; opacity: .75; }
 .visibility-check { white-space: nowrap; }
@@ -100,18 +100,329 @@ dialog.name-editor, dialog.rules-dialog { position: fixed; inset: 0; }
 }
 .training-steps-editor__list {
   display: grid;
-  gap: .45rem;
+  gap: .55rem;
+}
+.training-step-item {
+  display: grid;
+  gap: .4rem;
+  padding: .45rem .55rem;
+  border: 1px solid color-mix(in srgb, var(--iron-line) 75%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--void-deep) 45%, var(--iron-panel));
+}
+.training-step-item.is-formula {
+  border-color: color-mix(in srgb, var(--accent-cyan) 42%, var(--iron-line));
 }
 .training-step-row {
   display: grid;
-  grid-template-columns: minmax(110px, 1fr) 82px minmax(92px, 0.72fr) auto;
+  grid-template-columns: minmax(110px, 1fr) minmax(140px, 1.05fr) minmax(76px, 0.65fr) auto;
   gap: .45rem;
   align-items: end;
+}
+.training-step-row--modular {
+  grid-template-columns: minmax(105px, 1fr) minmax(150px, 1.15fr) 74px minmax(82px, 0.68fr) auto;
+}
+.training-step-row--modular:not(:has(.training-step-num-field)) {
+  grid-template-columns: minmax(110px, 1fr) minmax(160px, 1.2fr) minmax(88px, 0.72fr) auto;
+}
+.training-step-row--free {
+  grid-template-columns: minmax(110px, 0.9fr) minmax(170px, 1.45fr) minmax(82px, 0.65fr) auto;
+}
+.global-training-steps {
+  display: grid;
+  gap: .55rem;
+  margin-bottom: .9rem;
+  padding: .75rem .85rem;
+  border: 1px solid color-mix(in srgb, var(--guild-gold) 42%, var(--iron-line));
+  border-radius: var(--radius-md);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--guild-gold) 7%, var(--iron-panel-lt)),
+    var(--iron-panel)
+  );
+}
+.global-training-steps__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem;
+}
+.global-training-steps__head h3 {
+  margin: 0 0 2px;
+  font-family: var(--font-display);
+  font-size: .96rem;
+  color: var(--guild-gold-br);
+}
+.global-training-steps .training-steps-editor__body {
+  margin-top: 0;
+  padding-top: .5rem;
+}
+.training-step-builder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .45rem .65rem;
+  padding-top: .35rem;
+  border-top: 1px dashed color-mix(in srgb, var(--iron-line) 70%, transparent);
+}
+.training-step-builder-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+  margin-left: auto;
+}
+.step-preset-chip.is-attr {
+  border-color: color-mix(in srgb, var(--guild-gold) 45%, var(--iron-line));
+  color: var(--guild-gold-br);
+}
+.step-preset-chip.is-clear {
+  border-style: dashed;
+  color: var(--parchment-faint);
+}
+.step-scope-toggle {
+  padding: 3px 9px 3px 8px !important;
+  font-size: .68rem !important;
+}
+.step-live-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--guild-gold) 45%, var(--iron-line));
+  background: color-mix(in srgb, var(--guild-gold) 14%, var(--void-deep));
+  color: var(--guild-gold-br);
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Modular Proficiency Rule Editor */
+.prof-collapsible {
+  margin-bottom: .75rem;
+  border: 1px solid color-mix(in srgb, var(--accent-cyan) 36%, var(--iron-line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-cyan) 5%, var(--iron-panel));
+  padding: .55rem .75rem;
+}
+.prof-collapsible > summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  cursor: pointer;
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--parchment);
+}
+.prof-collapsible__badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent-cyan) 45%, var(--iron-line));
+  background: color-mix(in srgb, var(--accent-cyan) 14%, var(--void-deep));
+  color: var(--accent-cyan);
+  font-family: var(--font-mono);
+  font-size: .72rem;
+}
+.prof-collapsible__body {
+  margin-top: .65rem;
+  padding-top: .65rem;
+  border-top: 1px solid var(--iron-line);
+}
+.prof-rule-editor {
+  display: grid;
+  gap: .65rem;
+  margin: 0;
+  padding: .75rem .9rem;
+  border: 1px solid var(--iron-line);
+  border-radius: var(--radius-md);
+  background: var(--iron-panel);
+}
+.prof-rule-editor.is-compact {
+  padding: .55rem .7rem;
+  border-color: color-mix(in srgb, var(--iron-line) 75%, transparent);
+}
+.prof-rule-editor legend {
+  padding: 0 6px;
+  font-family: var(--font-display);
+  font-size: .88rem;
+  color: var(--parchment);
+}
+.prof-rule-editor__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+}
+.prof-preset-card {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--iron-line);
+  background: color-mix(in srgb, var(--void-deep) 55%, var(--iron-panel));
+  color: var(--parchment);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast), transform var(--dur-instant) var(--ease-out-expo);
+}
+.prof-preset-card:hover {
+  border-color: var(--accent-cyan);
+  transform: translateY(-1px);
+}
+.prof-preset-card.is-selected {
+  border-color: var(--accent-cyan);
+  background: color-mix(in srgb, var(--accent-cyan) 15%, var(--iron-panel));
+}
+.prof-preset-card strong {
+  font-size: .76rem;
+}
+.prof-preset-card small {
+  font-size: .65rem;
+  font-family: var(--font-mono);
+  color: var(--parchment-dim);
+}
+.prof-rule-editor__input {
+  display: grid;
+  gap: 4px;
+  font-size: .74rem;
+  color: var(--parchment-dim);
+}
+.prof-rule-editor__preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.prof-preview-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--iron-line);
+  background: var(--void-deep);
+  font-family: var(--font-mono);
+  font-size: .68rem;
+}
+.prof-preview-chip small {
+  color: var(--parchment-faint);
+}
+.prof-preview-chip strong {
+  color: var(--guild-gold-br);
 }
 .training-step-row > label {
   display: grid;
   gap: 3px;
+  min-width: 0;
   font-size: .7rem;
+  color: var(--parchment-dim);
+}
+.training-step-mode {
+  display: grid;
+  gap: 3px;
+  font-size: .7rem;
+  color: var(--parchment-dim);
+}
+.training-step-mode__pills {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--iron-line);
+  border-radius: var(--radius-xs);
+  background: var(--void-deep);
+}
+.step-mode-btn {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: calc(var(--radius-xs) - 1px);
+  background: transparent;
+  color: var(--parchment-dim);
+  font-size: .68rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.step-mode-btn.is-active {
+  background: color-mix(in srgb, var(--accent-cyan) 22%, var(--iron-panel));
+  color: var(--accent-cyan);
+}
+.training-step-formula-field input {
+  font-family: var(--font-mono);
+  font-size: .76rem;
+}
+.training-step-formula-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem;
+  padding-top: .3rem;
+  border-top: 1px dashed color-mix(in srgb, var(--iron-line) 70%, transparent);
+}
+.training-step-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.step-preset-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--iron-line);
+  background: var(--iron-panel);
+  color: var(--parchment-dim);
+  font-size: .66rem;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+.step-preset-chip:hover {
+  border-color: var(--accent-cyan);
+  color: var(--parchment);
+}
+.step-preset-chip.is-selected {
+  border-color: var(--accent-cyan);
+  background: color-mix(in srgb, var(--accent-cyan) 16%, var(--iron-panel));
+  color: var(--accent-cyan);
+}
+.training-step-formula-status {
+  font-size: .7rem;
+  font-family: var(--font-mono);
+}
+.training-step-formula-status.is-ok {
+  color: var(--guild-gold-br);
+}
+.step-formula-help {
+  padding: .4rem .55rem;
+  border: 1px dashed var(--iron-line);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--void-deep) 55%, var(--iron-panel));
+  font-size: .7rem;
+  color: var(--parchment-dim);
+}
+.step-formula-help summary {
+  cursor: pointer;
+  color: var(--accent-cyan);
+  font-weight: 600;
+}
+.step-formula-help__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 5px;
+  margin: .45rem 0;
+}
+.step-formula-help__item {
+  display: grid;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--iron-panel);
+}
+.step-formula-help__item code {
+  color: var(--guild-gold-br);
+  font-family: var(--font-mono);
+  font-size: .68rem;
+}
+.step-formula-help__item span {
+  font-size: .65rem;
   color: var(--parchment-dim);
 }
 .training-step-row__actions {
@@ -124,10 +435,10 @@ dialog.name-editor, dialog.rules-dialog { position: fixed; inset: 0; }
   flex-wrap: wrap;
   gap: .45rem;
 }
-@media (max-width: 620px) {
+@media (max-width: 720px) {
   .skill-template-row { grid-template-columns: 1fr 1fr; padding-block: .5rem; }
   .skill-template-row > label:first-child { grid-column: 1 / -1; }
   .skill-template-row > button { grid-column: 1 / -1; justify-self: end; }
-  .training-step-row { grid-template-columns: 1fr 90px; }
+  .training-step-row { grid-template-columns: 1fr auto; }
   .training-step-row__actions { grid-column: 1 / -1; justify-self: end; }
 }

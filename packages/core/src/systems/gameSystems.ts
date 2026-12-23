@@ -773,6 +773,9 @@ export function legacySystemOverrides(character: Character): {
   if (Array.isArray(original.presets) && original.presets.length > 0) {
     calculations.presets = structuredClone(original.presets);
   }
+  if (original.criticalRule) {
+    calculations.criticalRule = structuredClone(original.criticalRule);
+  }
   if ((original.characteristics || []).length) calculations.characteristics = structuredClone(original.characteristics);
   if (JSON.stringify(original.spellcasting) !== JSON.stringify(standard.spellcasting)) {
     calculations.spellcasting = structuredClone(original.spellcasting);

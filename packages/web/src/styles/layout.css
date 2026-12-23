@@ -164,7 +164,7 @@
 
 .library-block + .library-block { margin-top: var(--sp-5); }
 .library-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-3); }
-.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--sp-3); }
+.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: var(--sp-4); }
 
 @media (max-width: 900px) {
   .rules-layout,

@@ -4,14 +4,19 @@ import {
   activeSkills,
   armorClassBreakdown,
   attackBreakdown,
+  buildSystemConfigFromSheet,
   componentCatalog,
   createDefault,
+  createDefaultSystems,
   createSession,
   createStore,
   displayName,
+  evaluateTrainingStepBonus,
   initiativeBreakdown,
   migrateDocument,
-  skillBreakdown
+  skillBreakdown,
+  validateSystemProfile,
+  validateTrainingStepFormula
 } from '@cheets/core';
 import {
   BACKUP_KEY,
@@ -280,4 +285,153 @@ test('etapas de treinamento customizadas por perícia suportam reordenação, de
   store.dispatch('saveSkillTemplate', { id: 'dnd5e', skills: pruned });
   assert.equal(store.getState().dnd.skills.stealth!.trainingStepId, null);
   assert.equal(skillBreakdown(store.getState(), stealth).training, 0);
+});
+
+test('etapas de treinamento suportam fórmulas dinâmicas (metade do nível, proficiência, atributos) e validam entradas inválidas', () => {
+  // Validação aceita fórmulas seguras e rejeita código arbitrário / variáveis desconhecidas / divisão por zero
+  assert.equal(validateTrainingStepFormula('floor(NIVEL / 2)'), 'floor(NIVEL / 2)');
+  assert.equal(validateTrainingStepFormula('floor(NIVEL / 2) + 2'), 'floor(NIVEL / 2) + 2');
+  assert.equal(validateTrainingStepFormula('PROFICIENCIA * 2'), 'PROFICIENCIA * 2');
+  assert.equal(validateTrainingStepFormula('ETAPA * 5 + MOD_INT'), 'ETAPA * 5 + MOD_INT');
+
+  for (const invalid of ['eval(1)', 'process.exit()', 'VAR_INVALIDA + 2', 'NIVEL / 0', 'floor(NIVEL']) {
+    assert.throws(() => validateTrainingStepFormula(invalid), `Deveria rejeitar: ${invalid}`);
+  }
+
+  const store = createStore(createDefault());
+  store.dispatch('setAttribute', { key: 'for', value: 14 }); // mod +2
+  store.dispatch('setField', { path: 'info.level', value: 7 }); // nível 7 -> metade=3, prof=3
+
+  const skills = structuredClone(store.getState().skillTables.templates.dnd5e!);
+  const athletics = skills.find(s => s.key === 'athletics')!;
+  athletics.trainingSteps = [
+    { id: 'meio', name: 'Meio-nível', bonus: 0, bonusFormula: 'floor(NIVEL / 2)' },
+    { id: 'treinado', name: 'Treinado T20', bonus: 2, bonusFormula: 'floor(NIVEL / 2) + 2' },
+    { id: 'especialista', name: 'Especialista', bonus: 0, bonusFormula: 'PROFICIENCIA * 2' },
+    { id: 'fixo', name: 'Fixo', bonus: 5 }
+  ];
+  store.dispatch('saveSkillTemplate', { id: 'dnd5e', skills });
+
+  // Nível 7: floor(7 / 2) = 3
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 'meio' });
+  assert.equal(skillBreakdown(store.getState(), athletics).training, 3);
+  assert.equal(skillBreakdown(store.getState(), athletics).total, 5); // +2 FOR + 3
+  assert.equal(evaluateTrainingStepBonus(store.getState(), athletics.trainingSteps[0]!, 0).value, 3);
+
+  // Nível 7: floor(7 / 2) + 2 = 5
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 'treinado' });
+  assert.equal(skillBreakdown(store.getState(), athletics).training, 5);
+  assert.equal(skillBreakdown(store.getState(), athletics).total, 7);
+
+  // Sobe para Nível 10: floor(10 / 2) + 2 = 7 automaticamente!
+  store.dispatch('setField', { path: 'info.level', value: 10 });
+  assert.equal(skillBreakdown(store.getState(), athletics).training, 7);
+  assert.equal(skillBreakdown(store.getState(), athletics).total, 9);
+
+  // Especialista: PROFICIENCIA (nível 10 -> +4) * 2 = +8
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 'especialista' });
+  assert.equal(skillBreakdown(store.getState(), athletics).training, 8);
+  assert.equal(evaluateTrainingStepBonus(store.getState(), athletics.trainingSteps[2]!, 2).value, 8);
+
+  // Etapa fixa continua funcionando sem fórmula
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 'fixo' });
+  assert.equal(skillBreakdown(store.getState(), athletics).training, 5);
+
+  // Preserva bonusFormula ao promover ficha para template de sistema e validar SystemProfile
+  const promoted = buildSystemConfigFromSheet(store.getDocument());
+  const promotedAth = promoted.skills.find(s => s.key === 'athletics')!;
+  assert.equal(promotedAth.trainingSteps[1]?.bonusFormula, 'floor(NIVEL / 2) + 2');
+
+  const [dnd] = createDefaultSystems();
+  dnd!.config.skills.find(s => s.key === 'athletics')!.trainingSteps[0]!.bonusFormula =
+    'floor(NIVEL / 2) + 2';
+  const validated = validateSystemProfile(dnd!);
+  assert.equal(
+    validated.config.skills.find(s => s.key === 'athletics')!.trainingSteps[0]!.bonusFormula,
+    'floor(NIVEL / 2) + 2'
+  );
+});
+
+test('MOD_ATRIBUTO e ATRIBUTO resolvem pelo atributo da própria perícia e cálculo customizado de proficiência propaga automaticamente', () => {
+  const store = createStore(createDefault());
+  store.dispatch('setAttribute', { key: 'for', value: 16 }); // mod +3, valor 16
+  store.dispatch('setAttribute', { key: 'des', value: 14 }); // mod +2, valor 14
+  store.dispatch('setField', { path: 'info.level', value: 10 });
+
+  // Customiza o cálculo de proficiência para metade do nível + 2 (Nível 10 -> 7)
+  store.dispatch('setCalculationRule', {
+    target: 'indicator:proficiency',
+    rule: { mode: 'formula', formula: 'floor(NIVEL / 2) + 2' }
+  });
+
+  // Aplica a MESMA etapa modular a Atletismo (FOR) e Furtividade (DES)
+  const modularSteps = [
+    { id: 'prof', name: 'Proficiente', bonus: 0, bonusFormula: 'PROFICIENCIA' },
+    { id: 'attr_mod', name: 'Dobro do Mod.', bonus: 0, bonusFormula: 'MOD_ATRIBUTO' },
+    { id: 'attr_val', name: 'Valor do Atributo', bonus: 0, bonusFormula: 'ATRIBUTO' }
+  ];
+  const skills = structuredClone(store.getState().skillTables.templates.dnd5e!);
+  const athletics = skills.find(s => s.key === 'athletics')!;
+  const stealth = skills.find(s => s.key === 'stealth')!;
+  athletics.trainingSteps = structuredClone(modularSteps);
+  stealth.trainingSteps = structuredClone(modularSteps);
+  store.dispatch('saveSkillTemplate', { id: 'dnd5e', skills });
+
+  // Proficiência customizada (7) propaga para Atletismo (+3 FOR + 7 = +10) e Furtividade (+2 DES + 7 = +9)
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 'prof' });
+  store.dispatch('setSkill', { key: 'stealth', trainingStepId: 'prof' });
+  assert.equal(skillBreakdown(store.getState(), athletics).training, 7);
+  assert.equal(skillBreakdown(store.getState(), athletics).total, 10);
+  assert.equal(skillBreakdown(store.getState(), stealth).training, 7);
+  assert.equal(skillBreakdown(store.getState(), stealth).total, 9);
+
+  // MOD_ATRIBUTO usa +3 em Atletismo (FOR) e +2 em Furtividade (DES)
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 'attr_mod' });
+  store.dispatch('setSkill', { key: 'stealth', trainingStepId: 'attr_mod' });
+  assert.equal(skillBreakdown(store.getState(), athletics).training, 3);
+  assert.equal(skillBreakdown(store.getState(), stealth).training, 2);
+  assert.equal(
+    evaluateTrainingStepBonus(store.getState(), modularSteps[1]!, 1, 'for').value,
+    3
+  );
+  assert.equal(
+    evaluateTrainingStepBonus(store.getState(), modularSteps[1]!, 1, 'des').value,
+    2
+  );
+
+  // ATRIBUTO usa 16 em Atletismo (FOR) e 14 em Furtividade (DES)
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 'attr_val' });
+  store.dispatch('setSkill', { key: 'stealth', trainingStepId: 'attr_val' });
+  assert.equal(skillBreakdown(store.getState(), athletics).training, 16);
+  assert.equal(skillBreakdown(store.getState(), stealth).training, 14);
+
+  // formulaScope: 'total' substitui o atributo padrão sem somar o atributo duas vezes!
+  const fullSteps = [
+    {
+      id: 't20_full',
+      name: 'Treinado Completo',
+      bonus: 0,
+      bonusFormula: 'MOD_ATRIBUTO + floor(NIVEL / 2) + 2',
+      formulaScope: 'total' as const
+    }
+  ];
+  const skillsFull = structuredClone(store.getState().skillTables.templates.dnd5e!);
+  const athFull = skillsFull.find(s => s.key === 'athletics')!;
+  const stlFull = skillsFull.find(s => s.key === 'stealth')!;
+  athFull.trainingSteps = structuredClone(fullSteps);
+  stlFull.trainingSteps = structuredClone(fullSteps);
+  store.dispatch('saveSkillTemplate', { id: 'dnd5e', skills: skillsFull });
+
+  store.dispatch('setSkill', { key: 'athletics', trainingStepId: 't20_full' });
+  store.dispatch('setSkill', { key: 'stealth', trainingStepId: 't20_full' });
+  // Atletismo: MOD_FOR(+3) + floor(10/2)(5) + 2 = 10 (NÃO 13!)
+  const athRes = skillBreakdown(store.getState(), athFull);
+  assert.equal(athRes.ability, 0);
+  assert.equal(athRes.training, 10);
+  assert.equal(athRes.total, 10);
+  // Furtividade: MOD_DES(+2) + floor(10/2)(5) + 2 = 9 (NÃO 11!)
+  const stlRes = skillBreakdown(store.getState(), stlFull);
+  assert.equal(stlRes.ability, 0);
+  assert.equal(stlRes.training, 9);
+  assert.equal(stlRes.total, 9);
 });

@@ -13,7 +13,15 @@ import {
   type SpellcastingConfig,
   type TemporalEventKind
 } from '../calculations/calculations.js';
-import { isRollableTarget, validateRollConfig } from '../calculations/diceExpression.js';
+import {
+  isRollableTarget,
+  validateRollConfig,
+  validateWeaponAttackRollConfig,
+  validateWeaponDamageRollConfig
+} from '../calculations/diceExpression.js';
+import { validateCriticalRuleConfig } from '../calculations/criticalEvaluator.js';
+import { validateEquipmentRegionsList } from '../character/equipmentRegions.js';
+import { isValidModificationTarget, validateModification } from '../character/modifications.js';
 import { calculateCharacter, baseValue, characterLevel, assertCalculations } from '../calculations/characterCalculator.js';
 import { advanceEvent } from './temporal.js';
 import * as D from '../character/catalog.js';
@@ -189,19 +197,59 @@ export function applyCommand(c: Character, type: string, p: SheetCommandPayload 
       const d = (p.data || {}) as Record<string, unknown>;
       const id = p.id ? String(p.id) : C.uid('weapon');
       const old = lookup(c.library.weapons, id);
-      upsert(c.library.weapons, {
+      const nextAttackRoll = Object.hasOwn(d, 'attackRoll')
+        ? d.attackRoll == null
+          ? undefined
+          : validateWeaponAttackRollConfig(d.attackRoll)
+        : old?.attackRoll;
+      const nextDamageRoll = Object.hasOwn(d, 'damageRoll')
+        ? d.damageRoll == null
+          ? undefined
+          : validateWeaponDamageRollConfig(d.damageRoll)
+        : old?.damageRoll;
+      const nextRegions = Object.hasOwn(d, 'regions')
+        ? d.regions == null
+          ? undefined
+          : validateEquipmentRegionsList(d.regions)
+        : old?.regions;
+      const nextShowMastery = Object.hasOwn(d, 'showMastery')
+        ? Boolean(d.showMastery)
+        : old?.showMastery;
+      const nextStage = Object.hasOwn(d, 'equipmentStage')
+        ? Math.max(0, Math.floor(numeric(d.equipmentStage)))
+        : old?.equipmentStage;
+      const nextWeapon: C.Weapon = {
         ...old,
         id,
-        name: String(d.title ?? ''),
-        icon: String(d.icon || '⚔'),
-        damageDice: String(d.damageDice || '1d6'),
-        ability: (String(d.ability || 'for') as AbilityKey),
-        proficient: d.proficient !== 'false' && d.proficient !== false,
-        critMin: numeric(d.critMin) || 20,
-        dndElement: String(d.dndElement || ''),
-        masteryUnlocks: String(d.masteryUnlocks || ''),
+        name: String(d.title ?? old?.name ?? ''),
+        icon: String(d.icon || old?.icon || '⚔'),
+        damageDice: String(d.damageDice || old?.damageDice || '1d6'),
+        ability: (String(d.ability || old?.ability || 'for') as AbilityKey),
+        proficient:
+          Object.hasOwn(d, 'proficient')
+            ? d.proficient !== 'false' && d.proficient !== false
+            : old?.proficient !== false,
+        critMin: numeric(d.critMin ?? old?.critMin) || 20,
+        dndElement: Object.hasOwn(d, 'dndElement') ? String(d.dndElement || '') : old?.dndElement || '',
+        masteryUnlocks: Object.hasOwn(d, 'masteryUnlocks')
+          ? String(d.masteryUnlocks || '')
+          : old?.masteryUnlocks || '',
         photo: Object.hasOwn(d, 'photo') ? validateEquipmentPhoto(d.photo) : old?.photo || ''
-      });
+      };
+      if (Object.hasOwn(d, 'description')) {
+        const desc = String(d.description || '').slice(0, 2000);
+        if (desc) nextWeapon.description = desc;
+        else delete nextWeapon.description;
+      }
+      if (nextShowMastery !== undefined) nextWeapon.showMastery = nextShowMastery;
+      if (nextStage !== undefined) nextWeapon.equipmentStage = nextStage;
+      if (nextAttackRoll !== undefined) nextWeapon.attackRoll = nextAttackRoll;
+      else delete nextWeapon.attackRoll;
+      if (nextDamageRoll !== undefined) nextWeapon.damageRoll = nextDamageRoll;
+      else delete nextWeapon.damageRoll;
+      if (nextRegions !== undefined) nextWeapon.regions = nextRegions;
+      else delete nextWeapon.regions;
+      upsert(c.library.weapons, nextWeapon);
       c.masteries[id] ||= { level: 1, xp: 0, xpToNext: 100 };
       break;
     }
@@ -210,26 +258,49 @@ export function applyCommand(c: Character, type: string, p: SheetCommandPayload 
       c.library.weapons = c.library.weapons.filter(w => w.id !== id);
       if (c.equipment.weaponId === id) c.equipment.weaponId = null;
       delete c.masteries[id];
+      if (Array.isArray(c.modifications)) {
+        const target = `weapon:${id}`;
+        for (const mod of c.modifications) {
+          mod.attachedTargets = mod.attachedTargets.filter(t => t !== target);
+        }
+      }
       break;
     }
     case 'saveArmor': {
       const d = (p.data || {}) as Record<string, unknown>;
       const id = p.id ? String(p.id) : C.uid('armor');
       const old = lookup(c.library.armors, id);
-      const slot = String(d.slot || 'helm') as ArmorSlotKey;
+      const slot = String(d.slot || old?.slot || 'helm') as ArmorSlotKey;
       if (!D.ARMOR_SLOTS.some(s => s.key === slot)) throw new Error('Peça inválida.');
       if (old && old.slot !== slot && c.equipment.armor[old.slot] === id) c.equipment.armor[old.slot] = null;
-      upsert(c.library.armors, {
+      const nextRegions = Object.hasOwn(d, 'regions')
+        ? d.regions == null
+          ? undefined
+          : validateEquipmentRegionsList(d.regions)
+        : old?.regions;
+      const nextStage = Object.hasOwn(d, 'equipmentStage')
+        ? Math.max(0, Math.floor(numeric(d.equipmentStage)))
+        : old?.equipmentStage;
+      const nextArmor: C.Armor = {
         ...old,
         id,
-        name: String(d.title ?? ''),
+        name: String(d.title ?? old?.name ?? ''),
         slot,
-        acBonus: numeric(d.acBonus),
-        resistances: String(d.resistances || ''),
-        skills: String(d.skills || ''),
-        slots: String(d.slots || ''),
+        acBonus: Object.hasOwn(d, 'acBonus') ? numeric(d.acBonus) : old?.acBonus ?? 0,
+        resistances: Object.hasOwn(d, 'resistances') ? String(d.resistances || '') : old?.resistances || '',
+        skills: Object.hasOwn(d, 'skills') ? String(d.skills || '') : old?.skills || '',
+        slots: Object.hasOwn(d, 'slots') ? String(d.slots || '') : old?.slots || '',
         photo: Object.hasOwn(d, 'photo') ? validateEquipmentPhoto(d.photo) : old?.photo || ''
-      });
+      };
+      if (Object.hasOwn(d, 'description')) {
+        const desc = String(d.description || '').slice(0, 2000);
+        if (desc) nextArmor.description = desc;
+        else delete nextArmor.description;
+      }
+      if (nextStage !== undefined) nextArmor.equipmentStage = nextStage;
+      if (nextRegions !== undefined) nextArmor.regions = nextRegions;
+      else delete nextArmor.regions;
+      upsert(c.library.armors, nextArmor);
       break;
     }
     case 'deleteArmor': {
@@ -238,6 +309,102 @@ export function applyCommand(c: Character, type: string, p: SheetCommandPayload 
       D.ARMOR_SLOTS.forEach(s => {
         if (c.equipment.armor[s.key] === id) c.equipment.armor[s.key] = null;
       });
+      if (Array.isArray(c.modifications)) {
+        const target = `armor:${id}`;
+        for (const mod of c.modifications) {
+          mod.attachedTargets = mod.attachedTargets.filter(t => t !== target);
+        }
+      }
+      break;
+    }
+    case 'saveModification': {
+      const raw = (p.modification && typeof p.modification === 'object' ? p.modification : p) as Record<
+        string,
+        unknown
+      >;
+      const id = raw.id ? String(raw.id) : C.uid('mod');
+      const validated = validateModification({ ...raw, id });
+      c.modifications ||= [];
+      upsert(c.modifications, validated);
+      break;
+    }
+    case 'deleteModification': {
+      const id = String(p.id ?? '');
+      c.modifications = (c.modifications || []).filter(m => m.id !== id);
+      for (const item of [...c.library.weapons, ...c.library.armors]) {
+        if (!Array.isArray(item.regions)) continue;
+        for (const region of item.regions) {
+          if (Array.isArray(region.linkedModificationIds)) {
+            region.linkedModificationIds = region.linkedModificationIds.filter(mid => mid !== id);
+          }
+        }
+      }
+      break;
+    }
+    case 'toggleModification': {
+      const id = String(p.id ?? '');
+      const mod = (c.modifications || []).find(m => m.id === id);
+      if (!mod) throw new Error('Modificação inexistente.');
+      mod.active = p.active === undefined ? !mod.active : Boolean(p.active);
+      break;
+    }
+    case 'setModificationAttachment': {
+      const id = String(p.id ?? '');
+      const target = String(p.target ?? '');
+      if (!isValidModificationTarget(target)) throw new Error('Alvo de modificação inválido.');
+      const mod = (c.modifications || []).find(m => m.id === id);
+      if (!mod) throw new Error('Modificação inexistente.');
+      const attach = Boolean(p.attach);
+      if (attach) {
+        if (!mod.attachedTargets.includes(target)) {
+          mod.attachedTargets = [...mod.attachedTargets, target];
+        }
+      } else {
+        mod.attachedTargets = mod.attachedTargets.filter(t => t !== target);
+      }
+      break;
+    }
+    case 'saveEquipmentRegions': {
+      const kind = String(p.kind ?? '');
+      const id = String(p.id ?? '');
+      const item =
+        kind === 'weapon'
+          ? lookup(c.library.weapons, id)
+          : kind === 'armor'
+            ? lookup(c.library.armors, id)
+            : undefined;
+      if (!item) throw new Error('Equipamento inexistente.');
+      item.regions = validateEquipmentRegionsList(p.regions);
+      if (kind === 'weapon' && Object.hasOwn(p, 'showMastery')) {
+        (item as C.Weapon).showMastery = Boolean(p.showMastery);
+      }
+      if (Object.hasOwn(p, 'equipmentStage')) {
+        item.equipmentStage = Math.max(0, Math.floor(numeric(p.equipmentStage)));
+      }
+      break;
+    }
+    case 'toggleEquipmentRegionUnlock': {
+      const kind = String(p.kind ?? '');
+      const id = String(p.id ?? '');
+      const regionId = String(p.regionId ?? '');
+      const item =
+        kind === 'weapon'
+          ? lookup(c.library.weapons, id)
+          : kind === 'armor'
+            ? lookup(c.library.armors, id)
+            : undefined;
+      if (!item || !Array.isArray(item.regions)) throw new Error('Região de equipamento inexistente.');
+      const region = item.regions.find(r => r.id === regionId);
+      if (!region) throw new Error('Região de equipamento inexistente.');
+      region.unlock.unlocked = p.unlocked === undefined ? !region.unlock.unlocked : Boolean(p.unlocked);
+      break;
+    }
+    case 'setCriticalRule': {
+      if (p.criticalRule == null) {
+        delete c.calculations.criticalRule;
+      } else {
+        c.calculations.criticalRule = validateCriticalRuleConfig(p.criticalRule);
+      }
       break;
     }
     case 'saveBuff': {

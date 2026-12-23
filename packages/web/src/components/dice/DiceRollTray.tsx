@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { signed } from '@cheets/core';
+import {
+  describeCriticalDamageEffect,
+  parseWeaponRollTarget,
+  signed
+} from '@cheets/core';
 import { useApp, type VirtualTableRoll } from '../../context/AppContext.js';
+import { ContextualRollDialog } from './ContextualRollDialog.js';
 
 interface SimDie {
   x: number;
@@ -277,7 +282,7 @@ const DieShapeSvg: React.FC<{ sides: number }> = ({ sides }) => {
 };
 
 export const DiceRollTray: React.FC = () => {
-  const { screen, rollFeed, dismissRoll, clearRollFeed } = useApp();
+  const { screen, rollFeed, dismissRoll, clearRollFeed, rollTarget, document: doc } = useApp();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const tableRef = useRef<HTMLDivElement | null>(null);
   const tokenRefs = useRef<Array<HTMLSpanElement | null>>([]);
@@ -390,28 +395,43 @@ export const DiceRollTray: React.FC = () => {
     };
   }, [visible, activeRoll]);
 
-  if (!visible || !activeRoll) return null;
+  if (!visible || !activeRoll) return <ContextualRollDialog />;
 
   const displayedDice = activeRoll.dice.slice(0, 15);
   const overflowCount = activeRoll.dice.length - displayedDice.length;
+  const rollKindLabel =
+    activeRoll.rollKind === 'attack'
+      ? 'Ataque'
+      : activeRoll.rollKind === 'damage'
+        ? 'Dano'
+        : null;
 
   return (
-    <aside
-      className="dice-tray"
-      id="dice-roll-tray"
-      role="region"
-      aria-label="Mesa virtual de rolagem de dados"
-      aria-live="polite"
-    >
-      <header className="dice-tray__header">
-        <div className="dice-tray__identity">
-          <span className={`dice-tray__origin${activeRoll.isRemote ? ' is-remote' : ''}`}>
-            {activeRoll.isRemote ? `Mesa · ${activeRoll.rollerName}` : 'Sua rolagem'}
-          </span>
-          <strong>
-            {activeRoll.characterName} · {activeRoll.targetLabel}
-          </strong>
-        </div>
+    <>
+      <ContextualRollDialog />
+      <aside
+        className={`dice-tray${activeRoll.critical?.outcome === 'critical_success' ? ' is-crit-success' : ''}${activeRoll.critical?.outcome === 'critical_failure' ? ' is-crit-failure' : ''}`}
+        id="dice-roll-tray"
+        role="region"
+        aria-label="Mesa virtual de rolagem de dados"
+        aria-live="polite"
+      >
+        <header className="dice-tray__header">
+          <div className="dice-tray__identity">
+            <div className="dice-tray__badges">
+              <span className={`dice-tray__origin${activeRoll.isRemote ? ' is-remote' : ''}`}>
+                {activeRoll.isRemote ? `Mesa · ${activeRoll.rollerName}` : 'Sua rolagem'}
+              </span>
+              {rollKindLabel && (
+                <span className={`dice-tray__kind dice-tray__kind--${activeRoll.rollKind}`}>
+                  {rollKindLabel}
+                </span>
+              )}
+            </div>
+            <strong>
+              {activeRoll.characterName} · {activeRoll.targetLabel}
+            </strong>
+          </div>
         <div className="dice-tray__header-actions">
           {rollFeed.length > 1 && (
             <button
@@ -503,29 +523,89 @@ export const DiceRollTray: React.FC = () => {
             )}
           </div>
         </div>
-        <div className="dice-tray__total" aria-label={`Total da rolagem: ${activeRoll.total}`}>
-          <small>Total</small>
-          <strong>{activeRoll.total}</strong>
+          <div className="dice-tray__total" aria-label={`Total da rolagem: ${activeRoll.total}`}>
+            <small>Total</small>
+            <strong>{activeRoll.total}</strong>
+          </div>
         </div>
-      </div>
 
-      {rollFeed.length > 1 && (
-        <div className="dice-tray__history" role="tablist" aria-label="Rolagens recentes">
-          {rollFeed.map(item => (
-            <button
-              key={item.rollId}
-              type="button"
-              role="tab"
-              aria-selected={item.rollId === activeRoll.rollId}
-              className="dice-tray__pill"
-              onClick={() => setSelectedId(item.rollId)}
-            >
-              <span>{item.targetLabel}</span>
-              <strong>{item.total}</strong>
-            </button>
-          ))}
-        </div>
-      )}
-    </aside>
+        {activeRoll.appliedModifications && activeRoll.appliedModifications.length > 0 && (
+          <div className="dice-tray__mods" aria-label="Modificações aplicadas">
+            <small>Modificações aplicadas:</small>
+            <div className="dice-tray__mods-list">
+              {activeRoll.appliedModifications.map(mod => (
+                <span key={mod.id} className="dice-tray__mod-chip">
+                  <strong>{mod.name}</strong> ({mod.source})
+                  {mod.numericBonus !== 0 ? ` ${signed(mod.numericBonus)}` : ''}
+                  {mod.diceExpression ? ` +${mod.diceExpression}` : ''}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeRoll.critical && (
+          <div
+            className={`dice-tray__critical dice-tray__critical--${activeRoll.critical.outcome}`}
+            role="status"
+          >
+            <div className="dice-tray__critical-head">
+              <strong>{activeRoll.critical.label}</strong>
+              <code>{activeRoll.critical.ruleUsed}</code>
+            </div>
+            <small>{activeRoll.critical.reason}</small>
+            {(() => {
+              if (
+                activeRoll.isRemote ||
+                activeRoll.rollKind !== 'attack' ||
+                activeRoll.critical.outcome !== 'critical_success'
+              ) {
+                return null;
+              }
+              const parsed = parseWeaponRollTarget(activeRoll.targetId);
+              if (!parsed || parsed.kind !== 'attack') return null;
+              const weapon = doc.character.library.weapons.find(w => w.id === parsed.weaponId);
+              if (!weapon) return null;
+              const effSummary = describeCriticalDamageEffect(weapon.damageRoll?.criticalEffect);
+              return (
+                <button
+                  type="button"
+                  className="dice-tray__crit-cta"
+                  onClick={() =>
+                    rollTarget(
+                      `weapon:${weapon.id}:damage_crit`,
+                      `Dano Crítico · ${weapon.name}`
+                    )
+                  }
+                >
+                  <span aria-hidden="true">⚡</span>
+                  <span>Rolar Dano Crítico ({effSummary})</span>
+                </button>
+              );
+            })()}
+          </div>
+        )}
+
+        {rollFeed.length > 1 && (
+          <div className="dice-tray__history" role="tablist" aria-label="Rolagens recentes">
+            {rollFeed.map(item => (
+              <button
+                key={item.rollId}
+                type="button"
+                role="tab"
+                aria-selected={item.rollId === activeRoll.rollId}
+                className="dice-tray__pill"
+                onClick={() => setSelectedId(item.rollId)}
+              >
+                {item.rollKind === 'attack' && <em className="pill-tag">ATK</em>}
+                {item.rollKind === 'damage' && <em className="pill-tag pill-tag--dmg">DMG</em>}
+                <span>{item.targetLabel}</span>
+                <strong>{item.total}</strong>
+              </button>
+            ))}
+          </div>
+        )}
+      </aside>
+    </>
   );
 };

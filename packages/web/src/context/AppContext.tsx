@@ -21,12 +21,15 @@ import {
   getCalculableComponents,
   legacySystemOverrides,
   migrateDocument,
+  resolveTargetRollPlan,
   systemDefaultsFromCharacter,
   uid,
   validateSystemProfile,
+  type AppliedModificationSummary,
   type AutosaveStatus,
   type CalculationPreset,
   type CharacterCalculationResult,
+  type CriticalEvaluationResult,
   type LocalSession,
   type PromoteToSystemOptions,
   type RecordEntry,
@@ -35,8 +38,10 @@ import {
   type RemoteSession,
   type RemoteSessionStatus,
   type RemoteSheetEntry,
+  type RollKind,
   type SheetDocument,
   type SheetLoadResult,
+  type SheetModification,
   type SheetStore,
   type SystemProfile,
   type TemporalEffect,
@@ -139,12 +144,21 @@ export interface VirtualTableRoll {
   characterName: string;
   targetId: string;
   targetLabel: string;
+  rollKind?: RollKind;
   formula: string;
   dice: Array<{ sides: number; value: number; sign: 1 | -1; kept?: boolean; sourceLabel?: string }>;
   modifier: number;
   modifierLabel: string;
+  appliedModifications?: AppliedModificationSummary[];
+  critical?: CriticalEvaluationResult;
   total: number;
   timestamp: string;
+}
+
+export interface PendingContextualRoll {
+  targetId: string;
+  targetLabel: string;
+  contextualMods: SheetModification[];
 }
 
 export type SaveIndicatorStatus = AutosaveStatus | RemoteSessionStatus;
@@ -199,6 +213,7 @@ export interface AppContextValue {
   themeEditorOpen: { open: boolean; initialTab?: string };
   themeGalleryOpen: { open: boolean; shareToken?: string | null };
   localImportModal: LocalSheetCandidate[] | null;
+  pendingContextualRoll: PendingContextualRoll | null;
 
   chooseGoogleLogin(): void;
   chooseLocalMode(): void;
@@ -219,7 +234,8 @@ export interface AppContextValue {
   setSkillTemplateOpen(open: boolean): void;
   setSheetShareOpen(open: boolean): void;
   setPortraitEditorOpen(open: boolean): void;
-  rollTarget(targetId: string, targetLabel: string): void;
+  rollTarget(targetId: string, targetLabel: string, selectedModificationIds?: string[]): void;
+  closeContextualRoll(): void;
   dismissRoll(rollId: string): void;
   clearRollFeed(): void;
   openSpellDialog(entry: RecordEntry | null): void;
@@ -364,6 +380,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [shareAccessNote, setShareAccessNote] = useState('');
   const [sheetShareOpen, setSheetShareOpen] = useState(false);
   const [rollFeed, setRollFeed] = useState<VirtualTableRoll[]>([]);
+  const [pendingContextualRoll, setPendingContextualRoll] = useState<PendingContextualRoll | null>(null);
   const [recovery, setRecovery] = useState<RecoveryState | null>(null);
 
   const [entryModal, setEntryModal] = useState<EntryModalConfig | null>(null);
@@ -642,10 +659,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   characterName: p.characterName || 'Personagem',
                   targetId: p.targetId,
                   targetLabel: p.targetLabel,
+                  ...(p.rollKind ? { rollKind: p.rollKind } : {}),
                   formula: p.formula,
                   dice: p.dice,
                   modifier: p.modifier,
                   modifierLabel: p.modifierLabel,
+                  ...(p.appliedModifications
+                    ? {
+                        appliedModifications: p.appliedModifications.map(m => ({
+                          ...m,
+                          applyMode: 'auto' as const
+                        }))
+                      }
+                    : {}),
+                  ...(p.critical ? { critical: p.critical } : {}),
                   total: p.total,
                   timestamp: p.timestamp
                 };
@@ -1512,10 +1539,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRollFeed([]);
   }, []);
 
+  const closeContextualRoll = useCallback(() => {
+    setPendingContextualRoll(null);
+  }, []);
+
   const rollTarget = useCallback(
-    (targetId: string, targetLabel: string) => {
+    (targetId: string, targetLabel: string, selectedModificationIds?: string[]) => {
       try {
-        const result = executeTargetRoll(store.getState(), targetId, targetLabel);
+        const currentDoc = store.getDocument();
+        if (selectedModificationIds === undefined) {
+          const plan = resolveTargetRollPlan(
+            currentDoc.character,
+            targetId,
+            targetLabel,
+            currentDoc.sheetAppearance
+          );
+          if (plan.canRoll && plan.contextualModifications.length > 0) {
+            setPendingContextualRoll({
+              targetId,
+              targetLabel,
+              contextualMods: plan.contextualModifications
+            });
+            return;
+          }
+        }
+        setPendingContextualRoll(null);
+        const result = executeTargetRoll(currentDoc.character, targetId, targetLabel, undefined, {
+          appearance: currentDoc.sheetAppearance,
+          selectedModificationIds: selectedModificationIds || []
+        });
         const localItem: VirtualTableRoll = {
           rollId: result.id,
           sheetId: currentRemoteEntry?.id,
@@ -1524,10 +1576,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           characterName: result.characterName,
           targetId: result.targetId,
           targetLabel: result.targetLabel,
+          rollKind: result.rollKind,
           formula: result.formula,
           dice: result.dice,
           modifier: result.modifier,
           modifierLabel: result.modifierLabel,
+          ...(result.appliedModifications ? { appliedModifications: result.appliedModifications } : {}),
+          ...(result.critical ? { critical: result.critical } : {}),
           total: result.total,
           timestamp: result.timestamp
         };
@@ -1598,6 +1653,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     themeEditorOpen,
     themeGalleryOpen,
     localImportModal,
+    pendingContextualRoll,
 
     chooseGoogleLogin,
     chooseLocalMode,
@@ -1628,6 +1684,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSheetShareOpen,
     setPortraitEditorOpen,
     rollTarget,
+    closeContextualRoll,
     dismissRoll,
     clearRollFeed,
     openSpellDialog: entry => setRulesDialog({ kind: 'spell', entry }),

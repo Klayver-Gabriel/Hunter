@@ -1,13 +1,80 @@
 import { ABILITIES, SKILLS, type AbilityKey } from './catalog.js';
 import type { Character, SkillState } from './character.js';
 import { validateDiceExpression } from '../calculations/diceExpression.js';
+import { evaluate, formulaReferences } from '../calculations/formulaEvaluator.js';
 
 export const MAX_TRAINING_STEPS_PER_SKILL = 10;
+export const MAX_TRAINING_STEP_FORMULA_LENGTH = 240;
+
+export const TRAINING_STEP_FORMULA_VARIABLES: ReadonlyArray<{ name: string; description: string }> = [
+  { name: 'PROFICIENCIA', description: 'Bônus de proficiência atual (configurável)' },
+  { name: 'NIVEL', description: 'Nível efetivo (ou patamar no modo NEX)' },
+  { name: 'NIVEL_BRUTO', description: 'Valor bruto do campo de nível / NEX' },
+  { name: 'MOD_ATRIBUTO', description: 'Modificador do atributo vinculado à própria perícia' },
+  { name: 'ATRIBUTO', description: 'Valor/pontuação do atributo vinculado à própria perícia' },
+  { name: 'ETAPA', description: 'Número da etapa (1, 2, 3...)' },
+  { name: 'BONUS', description: 'Valor numérico base da etapa' },
+  { name: 'MOD_FOR … MOD_CAR', description: 'Modificador de um atributo específico' },
+  { name: 'FOR … CAR', description: 'Pontuação direta de um atributo específico' }
+];
+
+const ALLOWED_STEP_FORMULA_VARS = new Set([
+  'NIVEL',
+  'NIVEL_BRUTO',
+  'PROFICIENCIA',
+  'MOD_ATRIBUTO',
+  'ATRIBUTO',
+  'ETAPA',
+  'BONUS',
+  'FOR',
+  'DES',
+  'CON',
+  'INT',
+  'SAB',
+  'CAR',
+  'MOD_FOR',
+  'MOD_DES',
+  'MOD_CON',
+  'MOD_INT',
+  'MOD_SAB',
+  'MOD_CAR'
+]);
+
+const SAMPLE_STEP_FORMULA_VARS: Record<string, number> = Object.fromEntries(
+  [...ALLOWED_STEP_FORMULA_VARS].map(name => [name, 4])
+);
+
+export function validateTrainingStepFormula(raw: unknown): string {
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') {
+    throw new Error('Fórmula de bônus da etapa deve ser um texto.');
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > MAX_TRAINING_STEP_FORMULA_LENGTH) {
+    throw new Error(
+      `Fórmula de bônus da etapa deve ter no máximo ${MAX_TRAINING_STEP_FORMULA_LENGTH} caracteres.`
+    );
+  }
+  for (const ref of formulaReferences(trimmed)) {
+    if (!ALLOWED_STEP_FORMULA_VARS.has(ref)) {
+      throw new Error(
+        `Variável não suportada na fórmula da etapa: "${ref}". Use PROFICIENCIA, NIVEL, NIVEL_BRUTO, MOD_ATRIBUTO, ATRIBUTO, ETAPA, BONUS, atributos (FOR..CAR) ou modificadores (MOD_FOR..MOD_CAR).`
+      );
+    }
+  }
+  evaluate(trimmed, SAMPLE_STEP_FORMULA_VARS);
+  return trimmed;
+}
+
+export type TrainingStepFormulaScope = 'bonus' | 'total';
 
 export interface SkillTrainingStep {
   id: string;
   name: string;
   bonus: number;
+  bonusFormula?: string;
+  formulaScope?: TrainingStepFormulaScope;
   rollExpression?: string;
 }
 
@@ -73,6 +140,16 @@ export function validateTrainingSteps(steps: unknown): SkillTrainingStep[] {
     if (typeof candidate.bonus !== 'number' || !Number.isFinite(candidate.bonus)) {
       throw new Error('Bônus da etapa de treinamento inválido.');
     }
+    const bonusFormula =
+      candidate.bonusFormula !== undefined && candidate.bonusFormula !== ''
+        ? validateTrainingStepFormula(candidate.bonusFormula)
+        : '';
+    const rawScope = candidate.formulaScope;
+    if (rawScope !== undefined && rawScope !== 'bonus' && rawScope !== 'total') {
+      throw new Error('Escopo de fórmula da etapa de treinamento inválido.');
+    }
+    const formulaScope: TrainingStepFormulaScope | undefined =
+      bonusFormula && rawScope === 'total' ? 'total' : undefined;
     const rollExpression =
       candidate.rollExpression !== undefined && candidate.rollExpression !== ''
         ? validateDiceExpression(candidate.rollExpression, { allowEmpty: true })
@@ -82,6 +159,8 @@ export function validateTrainingSteps(steps: unknown): SkillTrainingStep[] {
       id: candidate.id,
       name: candidate.name.trim(),
       bonus: candidate.bonus,
+      ...(bonusFormula ? { bonusFormula } : {}),
+      ...(formulaScope ? { formulaScope } : {}),
       ...(rollExpression ? { rollExpression } : {})
     });
   }

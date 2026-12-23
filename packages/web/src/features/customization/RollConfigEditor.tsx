@@ -19,6 +19,7 @@ import {
   type SheetAppearance,
   type ZeroDiceRule
 } from '@cheets/core';
+import { CriticalRuleEditor } from './CriticalRuleEditor.js';
 
 interface RollConfigEditorProps {
   character: Character;
@@ -433,6 +434,14 @@ export const RollConfigEditor: React.FC<RollConfigEditorProps> = ({
               </div>
             )}
           </div>
+
+          <CriticalRuleEditor
+            compact
+            title="Condição de crítico desta rolagem (opcional)"
+            value={value.criticalRule}
+            onChange={next => onChange({ ...value, criticalRule: next })}
+            disabled={disabled}
+          />
 
           <div className="roll-config-preview" role="status">
             {plan.error ? (

@@ -286,6 +286,55 @@ export class SheetsService {
       });
     }
 
+    const rollKind =
+      input.rollKind === 'attack' || input.rollKind === 'damage' || input.rollKind === 'test'
+        ? input.rollKind
+        : undefined;
+
+    let appliedModifications: SheetRollBroadcastPayload['appliedModifications'];
+    if (Array.isArray(input.appliedModifications) && input.appliedModifications.length > 0) {
+      const cleanedMods: NonNullable<SheetRollBroadcastPayload['appliedModifications']> = [];
+      for (const rawMod of input.appliedModifications.slice(0, 30)) {
+        if (!rawMod || typeof rawMod !== 'object' || Array.isArray(rawMod)) continue;
+        const m = rawMod as Record<string, unknown>;
+        const id = typeof m.id === 'string' ? m.id.slice(0, 100) : '';
+        const name = typeof m.name === 'string' ? m.name.trim().slice(0, 120) : '';
+        const source = typeof m.source === 'string' ? m.source.trim().slice(0, 80) : '';
+        const numericBonus = Number(m.numericBonus ?? 0);
+        const diceExpression =
+          typeof m.diceExpression === 'string' && m.diceExpression.trim()
+            ? m.diceExpression.trim().slice(0, 120)
+            : undefined;
+        if (id && name && Number.isFinite(numericBonus)) {
+          cleanedMods.push({
+            id,
+            name,
+            source: source || 'Modificação',
+            numericBonus,
+            ...(diceExpression ? { diceExpression } : {})
+          });
+        }
+      }
+      if (cleanedMods.length > 0) appliedModifications = cleanedMods;
+    }
+
+    let critical: SheetRollBroadcastPayload['critical'];
+    if (input.critical && typeof input.critical === 'object' && !Array.isArray(input.critical)) {
+      const cr = input.critical as Record<string, unknown>;
+      if (
+        cr.outcome === 'none' ||
+        cr.outcome === 'critical_success' ||
+        cr.outcome === 'critical_failure'
+      ) {
+        critical = {
+          outcome: cr.outcome,
+          label: typeof cr.label === 'string' ? cr.label.trim().slice(0, 80) : 'Rolagem',
+          ruleUsed: typeof cr.ruleUsed === 'string' ? cr.ruleUsed.trim().slice(0, 240) : '',
+          reason: typeof cr.reason === 'string' ? cr.reason.trim().slice(0, 300) : ''
+        };
+      }
+    }
+
     const payload: SheetRollBroadcastPayload = {
       rollId,
       sheetId,
@@ -294,10 +343,13 @@ export class SheetsService {
       characterName,
       targetId,
       targetLabel,
+      ...(rollKind ? { rollKind } : {}),
       formula,
       dice,
       modifier,
       modifierLabel,
+      ...(appliedModifications ? { appliedModifications } : {}),
+      ...(critical ? { critical } : {}),
       total,
       timestamp: new Date().toISOString()
     };

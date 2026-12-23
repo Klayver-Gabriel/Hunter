@@ -1,4 +1,5 @@
 import type { Character, Weapon } from '../character/character.js';
+import { resolveUniqueModifications } from '../character/modifications.js';
 import { signed } from './common.js';
 import { componentBreakdown } from './componentResults.js';
 import { defaultBreakdown } from './defaultCalculations.js';
@@ -39,10 +40,19 @@ export function damageBreakdown(character: Character, weapon: Weapon | null) {
   const { total: totalBonus, ...rest } = result;
   const parts = { ...rest };
   delete parts.proficiency;
-  const additionalDice = character.buffs.map(b => String(b.damageDice || '').trim()).filter(Boolean);
-  const baseExpression = `${weapon.damageDice || '1d6'}${totalBonus === 0 ? '' : signed(totalBonus)}`;
+  const baseDice = (weapon.damageRoll?.expression || '').trim() || weapon.damageDice || '1d6';
+  const buffDice = character.buffs.map(b => String(b.damageDice || '').trim()).filter(Boolean);
+  const modDice = resolveUniqueModifications(
+    character.modifications,
+    [`weapon:${weapon.id}`, 'global'],
+    { scope: 'damage', applyMode: 'auto' }
+  )
+    .map(m => m.diceExpression.trim())
+    .filter(Boolean);
+  const additionalDice = [...buffDice, ...modDice];
+  const baseExpression = `${baseDice}${totalBonus === 0 ? '' : signed(totalBonus)}`;
   return {
-    dice: weapon.damageDice || '1d6',
+    dice: baseDice,
     ...parts,
     totalBonus,
     additionalDice,

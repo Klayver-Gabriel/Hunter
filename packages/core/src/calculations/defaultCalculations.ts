@@ -1,5 +1,6 @@
 import { ARMOR_SLOTS, ARMOR_TYPES, SKILLS, type AbilityKey } from '../character/catalog.js';
 import type { Armor, Buff, Character, Weapon } from '../character/character.js';
+import { resolveUniqueModifications, type ModificationRollScope } from '../character/modifications.js';
 import { allSkills } from '../character/skillTemplates.js';
 import { computeEffectiveLevel, effectiveAttributeModifier } from './calculations.js';
 import { proficiencyBonus } from './formulaEvaluator.js';
@@ -26,6 +27,34 @@ export const equippedArmorData = (c: Character): Armor[] =>
 
 export const buffTotal = (c: Character, key: keyof Pick<Buff, 'attack' | 'damage' | 'armorClass' | 'initiative' | 'hp'>): number =>
   c.buffs.reduce((n, b) => n + (Number(b[key]) || 0), 0);
+
+export function autoModificationBonus(
+  c: Character,
+  targets: readonly string[],
+  scope?: ModificationRollScope
+): number {
+  return resolveUniqueModifications(c.modifications, targets, {
+    ...(scope ? { scope } : {}),
+    applyMode: 'auto'
+  }).reduce((sum, mod) => sum + (Number(mod.numericBonus) || 0), 0);
+}
+
+export function autoModificationArmorBonus(c: Character): number {
+  const equippedArmorTargets = equippedArmorData(c).map(a => `armor:${a.id}`);
+  const mods = resolveUniqueModifications(
+    c.modifications,
+    ['metric:armor', ...equippedArmorTargets, 'global'],
+    { applyMode: 'auto' }
+  );
+  return mods.reduce((sum, mod) => {
+    if (mod.armorClassBonus != null) return sum + (Number(mod.armorClassBonus) || 0);
+    // If attached directly to metric:armor or an equipped armor piece, numericBonus also applies to AC
+    const attachedToArmor = mod.attachedTargets.some(
+      t => t === 'metric:armor' || equippedArmorTargets.includes(t)
+    );
+    return sum + (attachedToArmor ? Number(mod.numericBonus) || 0 : 0);
+  }, 0);
+}
 
 export function defaultBreakdown(
   c: Character,
@@ -63,13 +92,17 @@ export function defaultBreakdown(
     const base = Number(a.base) || 10;
     const armor = (Number(a.armorBonus) || 0) + (resolve('armor:total') ?? 0);
     const shield = Number(a.shield) || 0;
-    const buffs = buffTotal(c, 'armorClass') + (Number(a.buffs) || 0);
+    const buffs = buffTotal(c, 'armorClass') + (Number(a.buffs) || 0) + autoModificationArmorBonus(c);
     return { base, dex, armor, shield, buffs, total: base + dex + armor + shield + buffs };
   }
   if (id === 'metric:initiative') {
     const dex = ability('des');
     const feats = Number(c.dnd.initiative.feats) || 0;
-    const buffs = buffTotal(c, 'initiative') + (Number(c.dnd.initiative.buffs) || 0) + (weapon ? masteryEffects(c, weapon).initiative : 0);
+    const buffs =
+      buffTotal(c, 'initiative') +
+      (Number(c.dnd.initiative.buffs) || 0) +
+      (weapon ? masteryEffects(c, weapon).initiative : 0) +
+      autoModificationBonus(c, ['metric:initiative']);
     return { dex, buffs, feats, total: dex + buffs + feats };
   }
   if (kind === 'save') {
@@ -81,22 +114,44 @@ export function defaultBreakdown(
     const skill = allSkills(c).find(s => s.key === key) || SKILLS.find(s => s.key === key);
     if (!skill) throw new Error(`Perícia desconhecida: ${key}.`);
     const state = c.dnd.skills[key] || { trainingStepId: null };
+    const abilityScore = resolve(`attribute:${skill.ability}`) ?? c.attributes[skill.ability] ?? 0;
     const abilityPart = ability(skill.ability);
-    const selectedStep =
-      'trainingSteps' in skill && Array.isArray(skill.trainingSteps)
-        ? skill.trainingSteps.find(step => step.id === state.trainingStepId)
-        : undefined;
-    const training = selectedStep ? Number(selectedStep.bonus) || 0 : 0;
+    const steps =
+      'trainingSteps' in skill && Array.isArray(skill.trainingSteps) ? skill.trainingSteps : [];
+    const selectedIndex = state.trainingStepId
+      ? steps.findIndex(step => step.id === state.trainingStepId)
+      : -1;
+    const selectedStep = selectedIndex >= 0 ? steps[selectedIndex] : undefined;
+    let training = 0;
+    let replacesBaseAbility = false;
+    if (selectedStep) {
+      if (selectedStep.bonusFormula?.trim()) {
+        const evaluated = formula(selectedStep.bonusFormula, undefined, {
+          BONUS: Number(selectedStep.bonus) || 0,
+          ETAPA: selectedIndex + 1,
+          MOD_ATRIBUTO: abilityPart,
+          ATRIBUTO: abilityScore
+        });
+        training = evaluated.value;
+        replacesBaseAbility = selectedStep.formulaScope === 'total';
+      } else {
+        training = Number(selectedStep.bonus) || 0;
+      }
+    }
+    const effectiveAbility = replacesBaseAbility ? 0 : abilityPart;
     const manual = 'bonus' in skill ? Number(skill.bonus) || 0 : 0;
-    const external = c.buffs.filter(b => b.skill === key).reduce((n, b) => n + (Number(b.skillBonus) || 0), 0);
+    const modBonus = autoModificationBonus(c, [`skill:${key}`], 'skill');
+    const external =
+      c.buffs.filter(b => b.skill === key).reduce((n, b) => n + (Number(b.skillBonus) || 0), 0) +
+      modBonus;
     const mastery = weapon ? masteryEffects(c, weapon).skills[key] || 0 : 0;
     return {
-      ability: abilityPart,
+      ability: effectiveAbility,
       training,
       external,
       mastery,
       manual,
-      total: abilityPart + training + external + mastery + manual
+      total: effectiveAbility + training + external + mastery + manual
     };
   }
   if (id === 'metric:passive') {
@@ -107,18 +162,42 @@ export function defaultBreakdown(
   }
   if (kind === 'attack') {
     if (!weapon) return { ability: 0, proficiency: 0, buffs: 0, mastery: 0, total: 0 };
-    const abilityPart = ability(weapon.ability || 'for');
     const effects = masteryEffects(c, weapon);
-    const proficiencyPart = key === 'bonus' && weapon.proficient !== false ? proficiency() : 0;
-    const statKey = key === 'bonus' ? 'attack' : 'damage';
-    const buffs = buffTotal(c, statKey);
-    const mastery = effects[statKey];
+    if (key === 'bonus') {
+      const cfg = weapon.attackRoll;
+      const skillBonus = cfg?.skillKey ? (resolve(`skill:${cfg.skillKey}`) ?? 0) : null;
+      const abilityPart = skillBonus !== null ? skillBonus : ability(cfg?.ability || weapon.ability || 'for');
+      const useProf =
+        skillBonus !== null
+          ? false
+          : cfg?.includeProficiency !== undefined
+            ? cfg.includeProficiency
+            : weapon.proficient !== false;
+      const proficiencyPart = useProf ? proficiency() : 0;
+      const modBonus = autoModificationBonus(c, [`weapon:${weapon.id}`, 'global'], 'attack');
+      const extra = Number(cfg?.extraBonus) || 0;
+      const buffs = buffTotal(c, 'attack') + modBonus + extra;
+      const mastery = effects.attack;
+      return {
+        ability: abilityPart,
+        proficiency: proficiencyPart,
+        buffs,
+        mastery,
+        total: abilityPart + proficiencyPart + buffs + mastery
+      };
+    }
+    const dmgCfg = weapon.damageRoll;
+    const useAbility = dmgCfg?.includeAbilityModifier !== false;
+    const abilityPart = useAbility ? ability(dmgCfg?.ability || weapon.ability || 'for') : 0;
+    const modBonus = autoModificationBonus(c, [`weapon:${weapon.id}`, 'global'], 'damage');
+    const extra = Number(dmgCfg?.extraBonus) || 0;
+    const buffs = buffTotal(c, 'damage') + modBonus + extra;
+    const mastery = effects.damage;
     return {
       ability: abilityPart,
-      ...(key === 'bonus' ? { proficiency: proficiencyPart } : {}),
       buffs,
       mastery,
-      total: abilityPart + proficiencyPart + buffs + mastery
+      total: abilityPart + buffs + mastery
     };
   }
   if (id === 'spellcasting') {

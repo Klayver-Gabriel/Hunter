@@ -1,6 +1,7 @@
 import { ATTRS, type Character } from '../character/character.js';
 import type { AbilityKey } from '../character/catalog.js';
 import { calculationTargets } from './calculationTargets.js';
+import { validateCriticalRuleConfig, type CriticalRuleConfig } from './criticalEvaluator.js';
 import { isRollableTarget, validateRollConfig, type RollConfig } from './diceExpression.js';
 import { evaluate, formulaReferences } from './formulaEvaluator.js';
 
@@ -311,6 +312,7 @@ export interface CalculationsConfig {
   leveling?: LevelingConfig;
   presets?: CalculationPreset[];
   activePresetId?: string | null;
+  criticalRule?: CriticalRuleConfig;
 }
 
 export type TemporalEventKind = 'turn' | 'round' | 'rest';
@@ -570,6 +572,9 @@ export function validateCalculations(c: Character): Character {
   }
   if (config.attributeModifier !== undefined) {
     config.attributeModifier = normalizeAttributeModifier(config.attributeModifier);
+  }
+  if (config.criticalRule !== undefined) {
+    config.criticalRule = validateCriticalRuleConfig(config.criticalRule);
   }
   const casting = config.spellcasting;
   if (!isObj(casting) || !ATTRS.includes(casting.ability as AbilityKey) || !expression(casting.formula) || !finite(casting.bonus) || (casting.base != null && !finite(casting.base))) {

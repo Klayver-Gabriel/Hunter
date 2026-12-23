@@ -1,7 +1,10 @@
 import * as D from './catalog.js';
 import type { AbilityKey, ArmorSlotKey, ArmorTypeKey } from './catalog.js';
+import type { EquipmentRegion } from './equipmentRegions.js';
+import type { SheetModification } from './modifications.js';
 import { createSkillTables, type SkillTables } from './skillTemplates.js';
 import type { CalculationsConfig, TemporalConfig } from '../calculations/calculations.js';
+import type { WeaponAttackRollConfig, WeaponDamageRollConfig } from '../calculations/diceExpression.js';
 
 export const ATTRS: readonly AbilityKey[] = ['for', 'des', 'con', 'int', 'sab', 'car'];
 export const ATTR_LABELS: Record<AbilityKey, string> = {
@@ -84,6 +87,12 @@ export interface Weapon {
   critMin: number;
   dndElement: string;
   masteryUnlocks: string;
+  description?: string;
+  showMastery?: boolean;
+  equipmentStage?: number;
+  attackRoll?: WeaponAttackRollConfig;
+  damageRoll?: WeaponDamageRollConfig;
+  regions?: EquipmentRegion[];
   photo?: string;
   originalName?: string;
   [extra: string]: unknown;
@@ -97,6 +106,9 @@ export interface Armor {
   resistances: string;
   skills: string;
   slots: string;
+  description?: string;
+  equipmentStage?: number;
+  regions?: EquipmentRegion[];
   photo?: string;
   originalName?: string;
   [extra: string]: unknown;
@@ -166,6 +178,7 @@ export interface Character {
     talisman: unknown | null;
   };
   buffs: Buff[];
+  modifications?: SheetModification[];
   masteries: Record<string, MasteryState>;
   library: { weapons: Weapon[]; armors: Armor[] };
   meta: { createdAt: string; updatedAt?: string };

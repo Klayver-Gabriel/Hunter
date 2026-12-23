@@ -1,15 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ARMOR_SLOTS,
   SKILL_TEMPLATES,
   allSkills,
+  characterLevel,
   displayName,
+  evaluateEquipmentRegionUnlock,
   isComponentHidden,
+  resolveLevelingConfig,
+  resolveUniqueModifications,
   signed,
   type Buff
 } from '@cheets/core';
 import { useApp } from '../../context/AppContext.js';
 import { CalculableLabel, ComponentRemoveButton } from '../../components/common/CalculableLabel.js';
+import { ExpandableText } from '../../components/common/ExpandableText.js';
+import { ModificationsPanel } from './ModificationsPanel.js';
+import { WeaponConfigDialog, type EquipmentEditorTarget } from './WeaponConfigDialog.js';
 
 export const EquipmentPage: React.FC = () => {
   const {
@@ -24,8 +31,16 @@ export const EquipmentPage: React.FC = () => {
 
   const c = doc.character;
   const appearance = doc.sheetAppearance;
+  const [editorTarget, setEditorTarget] = useState<EquipmentEditorTarget | null>(null);
   const isHidden = (id: string) => Boolean(appearance.components[id]?.hidden);
   const label = (id: string, fallback: string) => displayName(c, appearance, id, fallback);
+  const leveling = resolveLevelingConfig(c.calculations.leveling);
+  const unlockCtx = {
+    effectiveLevel: characterLevel(c),
+    rawLevel: Number(c.info.level) || 1,
+    levelLabel: label('field:info.level', leveling.label),
+    levelUnit: leveling.unit
+  };
 
   const openBuffEditor = (buff: Buff | null) => {
     const skillOptions = Object.entries(c.skillTables.templates).flatMap(([id, skills]) =>
@@ -134,10 +149,66 @@ export const EquipmentPage: React.FC = () => {
                   ))}
                 </select>
                 {item ? (
-                  <small>
-                    CA {signed(item.acBonus)} · Slots {item.slots || '—'} ·{' '}
-                    {item.resistances || 'Sem resistências'}
-                  </small>
+                  <>
+                    <small>
+                      {label('metric:armor', 'CA')} {signed(item.acBonus)} · Slots {item.slots || '—'} ·{' '}
+                      {item.resistances || 'Sem resistências'}
+                    </small>
+                    {(() => {
+                      const armorMods = resolveUniqueModifications(c.modifications, [`armor:${item.id}`]);
+                      const visibleRegions = (item.regions || []).filter(r => !r.hidden);
+                      return (
+                        <>
+                          {armorMods.length > 0 && (
+                            <div className="armor-slot__mods">
+                              {armorMods.map(m => (
+                                <span key={m.id} className="mod-target-chip">
+                                  {m.name}
+                                  {m.armorClassBonus
+                                    ? ` CA ${signed(m.armorClassBonus)}`
+                                    : m.numericBonus !== 0
+                                      ? ` ${signed(m.numericBonus)}`
+                                      : ''}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {visibleRegions.length > 0 && (
+                            <div className="armor-slot__regions">
+                              {visibleRegions.map(reg => {
+                                const st = evaluateEquipmentRegionUnlock(reg, {
+                                  ...unlockCtx,
+                                  equipmentStage: item.equipmentStage ?? 0
+                                });
+                                return (
+                                  <div key={reg.id} className={`armor-region-mini${st.unlocked ? '' : ' is-locked'}`}>
+                                    <div className="armor-region-mini__head">
+                                      <strong>{reg.title}</strong>
+                                      {!st.unlocked && <small>{st.statusText}</small>}
+                                    </div>
+                                    {st.unlocked && reg.content && (
+                                      <ExpandableText text={reg.content} maxLines={2} />
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <div className="armor-slot__footer">
+                            <button
+                              type="button"
+                              className="btn btn--ghost btn--xs"
+                              onClick={() =>
+                                setEditorTarget({ kind: 'armor', item, initialTab: 'regions' })
+                              }
+                            >
+                              {readOnly ? 'Ver regiões' : 'Regiões & Mods'}
+                            </button>
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </>
                 ) : (
                   <small>Nenhuma peça equipada</small>
                 )}
@@ -248,6 +319,9 @@ export const EquipmentPage: React.FC = () => {
         </div>
         <ComponentRemoveButton componentId="section:equipment" fallback="Equipamento & Buffs" />
       </section>
+
+      <ModificationsPanel />
+      <WeaponConfigDialog target={editorTarget} onClose={() => setEditorTarget(null)} />
     </div>
   );
 };
